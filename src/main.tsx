@@ -10,7 +10,7 @@ bridge.send('VKWebAppInit').catch(() => {});
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <AdaptivityProvider>
-      <ConfigProvider>
+      <ConfigProvider colorScheme="dark">
         <App />
       </ConfigProvider>
     </AdaptivityProvider>

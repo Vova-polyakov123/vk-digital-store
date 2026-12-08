@@ -114,7 +114,7 @@ export default function App() {
                 );
               })}</CardGrid>
             )}
-          </Group><div style={{ height: 70 }} />
+          </Group><div style={{ height: 160 }} />
         </Panel>
         <Panel id="purchases" style={{ background: '#0B0D12' }}>
           <PanelHeader>Личный сейф</PanelHeader>
@@ -142,11 +142,11 @@ export default function App() {
               <Div><Button size="l" stretched style={goldBtn} onClick={async () => { if (!newTitle.trim()) return; await syncDb('add_product', { id: Date.now().toString(), title: newTitle, category: newCat, description: newDesc, coverUrl: newCover, format: newFormat, price: Number(newPrice) || 100, fileUrl: newUrl }); setNewTitle(''); setNewDesc(''); setNewCover(''); setNewUrl(''); setSnackbar('Товар опубликован!'); }}>Опубликовать</Button></Div>
             </Group>
             <Group header={<Header>Промокоды ({db.promos.length})</Header>}>
-              <Div style={{ display: 'flex', gap: 8 }}><Input value={promoCode} onChange={e => setPromoCode(e.target.value)} placeholder="Код (VIP20)" /><Input type="number" value={promoPercent} onChange={e => setPromoPercent(e.target.value)} style={{ width: 80 }} /><Button size="m" style={goldBtn} onClick={async () => { if (!promoCode.trim()) return; await syncDb('add_promo', { code: promoCode.trim().toUpperCase(), discountPercent: Number(promoPercent) || 10 }); setPromoCode(''); setSnackbar('Промокод создан!'); }}>Создать</Button></Div>
+              <Div style={{ display: 'flex', gap: 8 }}><Input value={promoCode} onChange={e => setPromoCode(e.target.value)} placeholder="Код (VIP20)" /><Input type="number" value={promoPercent} onChange={e => setPromoPercent(e.target.value)} style={{ width: 65, flexShrink: 0 }} /><Button size="m" style={goldBtn} onClick={async () => { if (!promoCode.trim()) return; await syncDb('add_promo', { code: promoCode.trim().toUpperCase(), discountPercent: Number(promoPercent) || 10 }); setPromoCode(''); setSnackbar('Промокод создан!'); }}>Добавить</Button></Div>
               {db.promos.map(c => <SimpleCell key={c.code} subtitle={`Скидка ${c.discountPercent}%`} after={<Button mode="tertiary" before={<Icon24DeleteOutline />} onClick={() => syncDb('del_promo', { code: c.code })} />}><span style={{ color: '#D4AF37', fontWeight: 700 }}>{c.code}</span></SimpleCell>)}
             </Group>
             {db.products.length > 0 && <Group header={<Header>Управление товарами ({db.products.length})</Header>}>{db.products.map(item => <SimpleCell key={item.id} subtitle={`${item.price} ₽ • ${item.category}`} after={<Button mode="tertiary" before={<Icon24DeleteOutline />} onClick={() => syncDb('del_product', { id: item.id })} />}><span style={{ color: '#FFF' }}>{item.title}</span></SimpleCell>)}</Group>}
-          </>) : <Div><Text>Доступ только для владельца.</Text></Div>}<div style={{ height: 70 }} />
+          </>) : <Div><Text>Доступ только для владельца.</Text></Div>}<div style={{ height: 160 }} />
         </Panel>
         <Panel id="help" style={{ background: '#0B0D12' }}>
           <PanelHeader>Правила и документы</PanelHeader>
@@ -163,3 +163,4 @@ export default function App() {
     {snackbar && <Snackbar onClosed={() => setSnackbar(null)}>{snackbar}</Snackbar>}
   </AppRoot>);
 }
+
