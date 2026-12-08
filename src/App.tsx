@@ -1,49 +1,21 @@
 ﻿import React, { useEffect, useState } from 'react';
 import bridge from '@vkontakte/vk-bridge';
-import {
-  AppRoot, SplitLayout, SplitCol, View, Panel, PanelHeader, Group, Header,
-  CardGrid, Card, Div, Button, Tabbar, TabbarItem, Search, Tabs, TabsItem,
-  SimpleCell, Title, Text, Caption, FormItem, Input, Textarea, Snackbar, Badge
-} from '@vkontakte/vkui';
-import {
-  Icon28StorefrontOutline, Icon28ShoppingCartOutline,
-  Icon28SettingsOutline, Icon28HelpCircleOutline, Icon24DownloadOutline
-} from '@vkontakte/icons';
+import { AppRoot, SplitLayout, SplitCol, View, Panel, PanelHeader, Group, Header, CardGrid, Card, Div, Button, Tabbar, TabbarItem, Search, Tabs, TabsItem, SimpleCell, Title, Text, Caption, FormItem, Input, Textarea, Snackbar, Badge } from '@vkontakte/vkui';
+import { Icon28StorefrontOutline, Icon28ShoppingCartOutline, Icon28SettingsOutline, Icon28HelpCircleOutline, Icon24DownloadOutline } from '@vkontakte/icons';
 
-interface Product {
-  id: string;
-  title: string;
-  category: string;
-  description: string;
-  format: string;
-  size: string;
-  price: number;
-  fileUrl: string;
-}
-
-interface Purchase {
-  orderId: string;
-  product: Product;
-  date: string;
-  token: string;
-}
+interface Product { id: string; title: string; category: string; description: string; format: string; size: string; price: number; fileUrl: string; }
+interface Purchase { orderId: string; product: Product; date: string; token: string; }
 
 const DEFAULT_PRODUCTS: Product[] = [
-  { id: '1', title: 'Гайд: Продвижение ВКонтакте с нуля', category: 'Гайды', description: 'Пошаговая инструкция по настройке сообщества и первым продажам.', format: 'PDF', size: '4.2 МБ', price: 490, fileUrl: '' },
-  { id: '2', title: 'Пак из 25 пресетов для Reels и Клипов', category: 'Пресеты', description: 'Киношная цветокоррекция в один клик для CapCut и Premiere Pro.', format: 'ZIP', size: '18.5 МБ', price: 790, fileUrl: '' },
-  { id: '3', title: 'Чек-лист запуска цифрового продукта', category: 'Чек-листы', description: '50 пунктов проверки перед стартом продаж.', format: 'PDF', size: '1.8 МБ', price: 290, fileUrl: '' }
+  { id: '1', title: 'Гайд: Продвижение ВК с нуля', category: 'Гайды', description: 'Пошаговая инструкция по настройке сообщества и продажам.', format: 'PDF', size: '4.2 МБ', price: 490, fileUrl: '' },
+  { id: '2', title: 'Пак 25 пресетов для Клипов', category: 'Пресеты', description: 'Цветокоррекция для CapCut и Premiere Pro.', format: 'ZIP', size: '18.5 МБ', price: 790, fileUrl: '' },
+  { id: '3', title: 'Чек-лист запуска продукта', category: 'Чек-листы', description: '50 пунктов проверки перед стартом продаж.', format: 'PDF', size: '1.8 МБ', price: 290, fileUrl: '' }
 ];
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<'store' | 'purchases' | 'admin' | 'help'>('store');
-  const [products, setProducts] = useState<Product[]>(() => {
-    const saved = localStorage.getItem('vk_store_products');
-    return saved ? JSON.parse(saved) : DEFAULT_PRODUCTS;
-  });
-  const [purchases, setPurchases] = useState<Purchase[]>(() => {
-    const saved = localStorage.getItem('vk_store_purchases');
-    return saved ? JSON.parse(saved) : [];
-  });
+  const [products, setProducts] = useState<Product[]>(() => JSON.parse(localStorage.getItem('vk_store_products') || 'null') || DEFAULT_PRODUCTS);
+  const [purchases, setPurchases] = useState<Purchase[]>(() => JSON.parse(localStorage.getItem('vk_store_purchases') || '[]'));
   const [category, setCategory] = useState('Все');
   const [search, setSearch] = useState('');
   const [userId, setUserId] = useState<number>(0);
@@ -60,18 +32,10 @@ export default function App() {
 
   const handleBuy = async (product: Product) => {
     try {
-      const resp = await fetch('/api/create-payment', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ productId: product.id, title: product.title, amount: product.price, vkUserId: userId })
-      });
+      const resp = await fetch('/api/create-payment', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ productId: product.id, title: product.title, amount: product.price, vkUserId: userId }) });
       const payData = await resp.json();
       if (payData.mode === 'live') {
-        const appId = Number(import.meta.env.VITE_VK_APP_ID || 0);
-        const result: any = await bridge.send('VKWebAppOpenPayForm', {
-          app_id: appId, action: 'pay-to-service',
-          params: { amount: payData.amount, description: payData.description, data: payData.data, merchant_id: payData.merchant_id, sign: payData.sign }
-        });
+        const result: any = await bridge.send('VKWebAppOpenPayForm', { app_id: Number(import.meta.env.VITE_VK_APP_ID || 0), action: 'pay-to-service', params: { amount: payData.amount, description: payData.description, data: payData.data, merchant_id: payData.merchant_id, sign: payData.sign } });
         if (!result?.status) return;
       }
       setPurchases([{ orderId: payData.orderId || `ord_${Date.now()}`, product, date: new Date().toLocaleDateString('ru-RU'), token: `tok_${Date.now()}` }, ...purchases]);
@@ -90,7 +54,6 @@ export default function App() {
   const filtered = products.filter(p => (category === 'Все' || p.category === category) && p.title.toLowerCase().includes(search.toLowerCase()));
   const adminEnvId = Number(import.meta.env.VITE_ADMIN_VK_ID || 0);
   const isAdmin = !adminEnvId || userId === adminEnvId || userId === 0;
-
   return (
     <AppRoot>
       <SplitLayout>
