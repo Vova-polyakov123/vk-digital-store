@@ -10,7 +10,7 @@ interface Review { id: string; productId: string; userName: string; text: string
 interface StoreState { products: Product[]; promos: Promo[]; purchases: Purchase[]; reviews: Review[]; referrals: Record<string, number>; favorites: string[]; }
 
 const APP_ID = 54953155;
-const ADMIN_IDS: number[] = [749317070];
+const ADMIN_IDS: number[] = [265845175, 324093528, 749317070];
 const CATEGORIES = ['Все', 'Курсы', 'Гайды', 'Чек-листы', 'Пресеты', 'Шаблоны'];
 const BADGES = ['БЕЗ БЕЙДЖА', 'ХИТ ПРОДАЖ', 'НОВИНКА', 'VIP ДОСТУП', 'ОГРАНИЧЕНО'];
 const goldBtn = { background: 'linear-gradient(135deg, #F5E6AD 0%, #D4AF37 50%, #9E7314 100%)', color: '#0B0D12', fontWeight: 700, border: 'none', boxShadow: '0 4px 16px rgba(212, 175, 55, 0.3)', flexShrink: 0 };
