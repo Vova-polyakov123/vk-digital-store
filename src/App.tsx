@@ -183,7 +183,7 @@ export default function App() {
   return (
     <AppRoot style={{ background: '#0B0D12', color: '#F4F1EA', minHeight: '100vh' }}>
       <SplitLayout modal={modal}><SplitCol fixedLayout={<Tabbar style={{ background: "#11141D", borderTop: "1px solid rgba(212,175,55,0.25)", paddingBottom: "env(safe-area-inset-bottom)" }}><TabbarItem selected={activeTab === "store"} onClick={() => setActiveTab("store")} label="Витрина"><Icon28StorefrontOutline /></TabbarItem><TabbarItem selected={activeTab === "favorites"} onClick={() => setActiveTab("favorites")} label={favProducts.length ? `Избранное (${favProducts.length})` : "Избранное"}><Icon28LikeOutline /></TabbarItem><TabbarItem selected={activeTab === "purchases"} onClick={() => setActiveTab("purchases")} label="Сейф"><Icon28ShoppingCartOutline /></TabbarItem><TabbarItem selected={activeTab === "admin"} onClick={() => setActiveTab("admin")} label="Владелец"><Icon28SettingsOutline /></TabbarItem><TabbarItem selected={activeTab === "help"} onClick={() => setActiveTab("help")} label="Правила"><Icon28HelpCircleOutline /></TabbarItem></Tabbar>}><View activePanel={activeTab}>
-        <Panel id="store" style={{ background: '#0B0D12' }}>
+        <Panel id="store" style={{ background: "#0B0D12", paddingBottom: 160 }}>
           <PanelHeader>PRIVATE DIGITAL CLUB</PanelHeader>
           <Div><div style={{ ...luxCard, padding: 18 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
@@ -197,13 +197,13 @@ export default function App() {
             {filtered.length === 0 ? (<Div><div style={{ ...luxCard, padding: 32, textAlign: 'center' }}><Icon24CrownOutline width={36} height={36} style={{ color: '#D4AF37', margin: '0 auto' }} /><Title level="3" style={{ color: '#FFF', marginTop: 12 }}>Витрина пуста</Title><Text style={{ color: '#9CA3AF', marginTop: 6 }}>Добавьте товар во вкладке «Владелец»</Text></div></Div>) : (<CardGrid size="l">{filtered.map(renderProductCard)}</CardGrid>)}
           </Group>
         <div style={{ height: 80 }} /></Panel>
-        <Panel id="favorites" style={{ background: '#0B0D12' }}>
+        <Panel id="favorites" style={{ background: "#0B0D12", paddingBottom: 160 }}>
           <PanelHeader>Избранное</PanelHeader>
           <Group header={<Header>Отложенные материалы ({favProducts.length})</Header>}>
             {favProducts.length === 0 ? <Div><Text style={{ color: '#9CA3AF' }}>Нажмите на сердечко на любом товаре, чтобы сохранить его сюда.</Text></Div> : <CardGrid size="l">{favProducts.map(renderProductCard)}</CardGrid>}
           </Group>
         <div style={{ height: 80 }} /></Panel>
-        <Panel id="purchases" style={{ background: '#0B0D12' }}>
+        <Panel id="purchases" style={{ background: "#0B0D12", paddingBottom: 160 }}>
           <PanelHeader>Личный сейф</PanelHeader>
           <Group header={<Header>Ваши покупки ({myPurchases.length})</Header>}>
             {myPurchases.length === 0 ? <Div><Text style={{ color: '#9CA3AF' }}>Пока нет покупок.</Text></Div> : myPurchases.map(p => (<Div key={p.orderId}><div style={{ ...luxCard, padding: 14 }}>
@@ -212,7 +212,7 @@ export default function App() {
             </div></Div>))}
           </Group>
         <div style={{ height: 80 }} /></Panel>
-        <Panel id="admin" style={{ background: '#0B0D12' }}>
+        <Panel id="admin" style={{ background: "#0B0D12", paddingBottom: 160 }}>
           <PanelHeader>Кабинет владельца</PanelHeader>
           <Div><div style={{ ...luxCard, padding: 16, display: 'flex', justifyContent: 'space-around', textAlign: 'center' }}><div><Caption style={{ color: '#9CA3AF' }}>ВЫРУЧКА</Caption><Title level="3" style={{ color: '#D4AF37' }}>{totalRevenue.toLocaleString('ru-RU')} ₽</Title></div><div><Caption style={{ color: '#9CA3AF' }}>ПРОДАЖИ</Caption><Title level="3" style={{ color: '#FFF' }}>{db.purchases.length}</Title></div><div><Caption style={{ color: '#9CA3AF' }}>ТОВАРОВ</Caption><Title level="3" style={{ color: '#FFF' }}>{db.products.length}</Title></div></div></Div>
           <Group header={<Header>Промокоды ({db.promos.length})</Header>}>
@@ -233,12 +233,11 @@ export default function App() {
           </Group>
           {db.products.length > 0 && <Group header={<Header>Управление товарами ({db.products.length})</Header>}>{db.products.map(item => <SimpleCell key={item.id} subtitle={`${item.price} ₽ • ${item.category}`} after={<Button mode="secondary" before={<Icon24DeleteOutline />} onClick={() => { updateStore(prev => ({ ...prev, products: prev.products.filter(x => x.id !== item.id) })); setSnackbar('Товар удалён'); }}>Удалить</Button>}><span style={{ color: '#FFF', fontWeight: 600 }}>{item.title}</span></SimpleCell>)}</Group>}
         <div style={{ height: 80 }} /></Panel>
-        <Panel id="help" style={{ background: '#0B0D12' }}>
+        <Panel id="help" style={{ background: "#0B0D12", paddingBottom: 160 }}>
           <PanelHeader>Правила и документы</PanelHeader>
           <Group><Div><div style={{ ...luxCard, padding: 18 }}><Title level="3" style={{ color: '#D4AF37' }}>Пользовательское соглашение</Title><Text style={{ marginTop: 8, color: '#D1D5DB', lineHeight: 1.5 }}>Оплата через VK Pay. Доступ открывается автоматически после оплаты во вкладке «Сейф».</Text><Title level="3" style={{ marginTop: 16, color: '#D4AF37' }}>Конфиденциальность</Title><Text style={{ marginTop: 8, color: '#D1D5DB', lineHeight: 1.5 }}>Используется только ID ВКонтакте для привязки покупок.</Text><div style={{ marginTop: 16 }}><Button size="m" style={goldBtn} onClick={() => bridge.send('VKWebAppShare').catch(() => {})}>Поделиться приложением</Button></div></div></Div></Group>
         <div style={{ height: 80 }} /></Panel>
-      </View>
-      </SplitCol></SplitLayout>
+      </View><Tabbar style={{ position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 100, background: "#11141D", borderTop: "1px solid rgba(212,175,55,0.25)", paddingBottom: "env(safe-area-inset-bottom)" }}><TabbarItem selected={activeTab === "store"} onClick={() => setActiveTab("store")} label="Витрина"><Icon28StorefrontOutline /></TabbarItem><TabbarItem selected={activeTab === "favorites"} onClick={() => setActiveTab("favorites")} label={favProducts.length ? `Избранное (${favProducts.length})` : "Избранное"}><Icon28LikeOutline /></TabbarItem><TabbarItem selected={activeTab === "purchases"} onClick={() => setActiveTab("purchases")} label="Сейф"><Icon28ShoppingCartOutline /></TabbarItem><TabbarItem selected={activeTab === "admin"} onClick={() => setActiveTab("admin")} label="Владелец"><Icon28SettingsOutline /></TabbarItem><TabbarItem selected={activeTab === "help"} onClick={() => setActiveTab("help")} label="Правила"><Icon28HelpCircleOutline /></TabbarItem></Tabbar></SplitCol></SplitLayout>
       {snackbar && <Snackbar onClosed={() => setSnackbar(null)}>{snackbar}</Snackbar>}
     </AppRoot>
   );
