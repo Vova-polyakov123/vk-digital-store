@@ -7,7 +7,7 @@
                     "dev":  "vite",
                     "lint":  "oxlint",
                     "preview":  "vite preview",
-                    "build":  "tsc api/*.ts --ignoreConfig --module esnext --target es2022 --moduleResolution bundler --esModuleInterop \u0026\u0026 vite build",
+                    "build":  "tsc api/store.ts api/create-payment.ts api/vk-pay-callback.ts api/download.ts --ignoreConfig --module esnext --target es2022 --moduleResolution bundler --esModuleInterop \u0026\u0026 vite build",
                     "start":  "node server.js"
                 },
     "dependencies":  {
