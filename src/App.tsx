@@ -10,6 +10,7 @@ interface Review { id: string; productId: string; userName: string; text: string
 interface StoreState { products: Product[]; promos: Promo[]; purchases: Purchase[]; reviews: Review[]; referrals: Record<string, number>; favorites: string[]; }
 
 const APP_ID = 54953155;
+const ADMIN_IDS: number[] = [123456789];
 const CATEGORIES = ['Все', 'Курсы', 'Гайды', 'Чек-листы', 'Пресеты', 'Шаблоны'];
 const BADGES = ['БЕЗ БЕЙДЖА', 'ХИТ ПРОДАЖ', 'НОВИНКА', 'VIP ДОСТУП', 'ОГРАНИЧЕНО'];
 const goldBtn = { background: 'linear-gradient(135deg, #F5E6AD 0%, #D4AF37 50%, #9E7314 100%)', color: '#0B0D12', fontWeight: 700, border: 'none', boxShadow: '0 4px 16px rgba(212, 175, 55, 0.3)', flexShrink: 0 };
@@ -110,7 +111,7 @@ export default function App() {
   const myRefs = db.referrals[String(user.id)] || 0;
   const favProducts = db.products.filter(p => db.favorites.includes(p.id));
   const filtered = db.products.filter(p => (category === 'Все' || p.category === category) && p.title.toLowerCase().includes(search.toLowerCase()));
-  const totalRevenue = db.purchases.reduce((sum, p) => sum + (p.paidAmount || p.product.price), 0);
+  const totalRevenue = db.purchases.reduce((sum, p) => sum + (p.paidAmount || p.product.price), 0); const isAdmin = ADMIN_IDS.includes(user.id);
   const renderProductCard = (item: Product) => {
     const isFav = db.favorites.includes(item.id);
     const finalPrice = getFinalPrice(item.price);
@@ -182,7 +183,7 @@ export default function App() {
 
   return (
     <AppRoot style={{ background: '#0B0D12', color: '#F4F1EA', minHeight: '100vh' }}>
-      <SplitLayout modal={modal}><SplitCol fixedLayout={<Tabbar style={{ background: "#11141D", borderTop: "1px solid rgba(212,175,55,0.25)", paddingBottom: "env(safe-area-inset-bottom)" }}><TabbarItem selected={activeTab === "store"} onClick={() => setActiveTab("store")} label="Витрина"><Icon28StorefrontOutline /></TabbarItem><TabbarItem selected={activeTab === "favorites"} onClick={() => setActiveTab("favorites")} label={favProducts.length ? `Избранное (${favProducts.length})` : "Избранное"}><Icon28LikeOutline /></TabbarItem><TabbarItem selected={activeTab === "purchases"} onClick={() => setActiveTab("purchases")} label="Сейф"><Icon28ShoppingCartOutline /></TabbarItem><TabbarItem selected={activeTab === "admin"} onClick={() => setActiveTab("admin")} label="Владелец"><Icon28SettingsOutline /></TabbarItem><TabbarItem selected={activeTab === "help"} onClick={() => setActiveTab("help")} label="Правила"><Icon28HelpCircleOutline /></TabbarItem></Tabbar>}><View activePanel={activeTab} style={{ paddingBottom: 100 }}>
+      <SplitLayout modal={modal}><SplitCol fixedLayout={<Tabbar style={{ background: "#11141D", borderTop: "1px solid rgba(212,175,55,0.25)", paddingBottom: "env(safe-area-inset-bottom)" }}><TabbarItem selected={activeTab === "store"} onClick={() => setActiveTab("store")} label="Витрина"><Icon28StorefrontOutline /></TabbarItem><TabbarItem selected={activeTab === "favorites"} onClick={() => setActiveTab("favorites")} label={favProducts.length ? `Избранное (${favProducts.length})` : "Избранное"}><Icon28LikeOutline /></TabbarItem><TabbarItem selected={activeTab === "purchases"} onClick={() => setActiveTab("purchases")} label="Сейф"><Icon28ShoppingCartOutline /></TabbarItem>{isAdmin && <TabbarItem selected={activeTab === "admin"} onClick={() => setActiveTab("admin")} label="Владелец"><Icon28SettingsOutline /></TabbarItem>}<TabbarItem selected={activeTab === "help"} onClick={() => setActiveTab("help")} label="Правила"><Icon28HelpCircleOutline /></TabbarItem></Tabbar>}><View activePanel={activeTab} style={{ paddingBottom: 100 }}>
         <Panel id="store" style={{ background: "#0B0D12", paddingBottom: 160 }}>
           <PanelHeader>PRIVATE DIGITAL CLUB</PanelHeader>
           <Div><div style={{ ...luxCard, padding: 18 }}>
@@ -237,7 +238,7 @@ export default function App() {
           <PanelHeader>Правила и документы</PanelHeader>
           <Group><Div><div style={{ ...luxCard, padding: 18 }}><Title level="3" style={{ color: '#D4AF37' }}>Пользовательское соглашение</Title><Text style={{ marginTop: 8, color: '#D1D5DB', lineHeight: 1.5 }}>Оплата через VK Pay. Доступ открывается автоматически после оплаты во вкладке «Сейф».</Text><Title level="3" style={{ marginTop: 16, color: '#D4AF37' }}>Конфиденциальность</Title><Text style={{ marginTop: 8, color: '#D1D5DB', lineHeight: 1.5 }}>Используется только ID ВКонтакте для привязки покупок.</Text><div style={{ marginTop: 16 }}><Button size="m" style={goldBtn} onClick={() => bridge.send('VKWebAppShare').catch(() => {})}>Поделиться приложением</Button></div></div></Div></Group>
         <Div style={{ height: 140 }} /></Panel>
-      </View><Tabbar style={{ position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 100, background: "#11141D", borderTop: "1px solid rgba(212,175,55,0.25)", paddingBottom: "env(safe-area-inset-bottom)" }}><TabbarItem selected={activeTab === "store"} onClick={() => setActiveTab("store")} label="Витрина"><Icon28StorefrontOutline /></TabbarItem><TabbarItem selected={activeTab === "favorites"} onClick={() => setActiveTab("favorites")} label={favProducts.length ? `Избранное (${favProducts.length})` : "Избранное"}><Icon28LikeOutline /></TabbarItem><TabbarItem selected={activeTab === "purchases"} onClick={() => setActiveTab("purchases")} label="Сейф"><Icon28ShoppingCartOutline /></TabbarItem><TabbarItem selected={activeTab === "admin"} onClick={() => setActiveTab("admin")} label="Владелец"><Icon28SettingsOutline /></TabbarItem><TabbarItem selected={activeTab === "help"} onClick={() => setActiveTab("help")} label="Правила"><Icon28HelpCircleOutline /></TabbarItem></Tabbar></SplitCol></SplitLayout>
+      </View><Tabbar style={{ position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 100, background: "#11141D", borderTop: "1px solid rgba(212,175,55,0.25)", paddingBottom: "env(safe-area-inset-bottom)" }}><TabbarItem selected={activeTab === "store"} onClick={() => setActiveTab("store")} label="Витрина"><Icon28StorefrontOutline /></TabbarItem><TabbarItem selected={activeTab === "favorites"} onClick={() => setActiveTab("favorites")} label={favProducts.length ? `Избранное (${favProducts.length})` : "Избранное"}><Icon28LikeOutline /></TabbarItem><TabbarItem selected={activeTab === "purchases"} onClick={() => setActiveTab("purchases")} label="Сейф"><Icon28ShoppingCartOutline /></TabbarItem>{isAdmin && <TabbarItem selected={activeTab === "admin"} onClick={() => setActiveTab("admin")} label="Владелец"><Icon28SettingsOutline /></TabbarItem>}<TabbarItem selected={activeTab === "help"} onClick={() => setActiveTab("help")} label="Правила"><Icon28HelpCircleOutline /></TabbarItem></Tabbar></SplitCol></SplitLayout>
       {snackbar && <Snackbar onClosed={() => setSnackbar(null)}>{snackbar}</Snackbar>}
     </AppRoot>
   );
