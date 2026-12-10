@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1080" viewBox="0 0 1080 1080">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#11141B"/>
+      <stop offset="0.55" stop-color="#171A21"/>
+      <stop offset="1" stop-color="#0B0D12"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="75%" cy="28%" r="52%">
+      <stop offset="0" stop-color="#C6A45A" stop-opacity="0.30"/>
+      <stop offset="1" stop-color="#C6A45A" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1080" height="1080" rx="36" fill="url(#bg)"/>
+  <rect width="1080" height="1080" rx="36" fill="url(#glow)"/>
+  <rect x="54" y="54" width="972" height="972" rx="24" fill="none" stroke="#C6A45A" stroke-opacity="0.28" stroke-width="2"/>
+  <text x="96" y="142" fill="#C6A45A" font-family="Arial, sans-serif" font-size="30" font-weight="700" letter-spacing="8">AURUM / GUIDE</text>
+  <circle cx="850" cy="305" r="116" fill="none" stroke="#C6A45A" stroke-opacity="0.35" stroke-width="3"/>
+  <circle cx="850" cy="305" r="72" fill="none" stroke="#C6A45A" stroke-opacity="0.22" stroke-width="3"/>
+  <path d="M850 189V421M734 305H966M768 223L932 387M932 223L768 387" fill="none" stroke="#C6A45A" stroke-opacity="0.5" stroke-width="2"/>
+  <text x="96" y="390" fill="#FFFFFF" font-family="Arial, sans-serif" font-size="92" font-weight="700">НЕЙРОСЕТИ</text>
+  <text x="96" y="488" fill="#FFFFFF" font-family="Arial, sans-serif" font-size="92" font-weight="700">ДЛЯ ДОХОДА</text>
+  <text x="96" y="578" fill="#C6A45A" font-family="Arial, sans-serif" font-size="58" font-weight="700">Практический старт</text>
+  <line x1="96" y1="644" x2="984" y2="644" stroke="#C6A45A" stroke-opacity="0.42" stroke-width="2"/>
+  <g fill="#F3F4F7" font-family="Arial, sans-serif" font-size="34">
+    <text x="96" y="712">01  Узкая услуга</text>
+    <text x="96" y="765">02  Портфолио-кейсы</text>
+    <text x="96" y="818">03  Первые клиенты</text>
+  </g>
+  <rect x="96" y="884" width="888" height="104" rx="20" fill="#C6A45A"/>
+  <text x="540" y="950" fill="#17191F" font-family="Arial, sans-serif" font-size="38" font-weight="700" text-anchor="middle">ПЛАН НА 7 ДНЕЙ</text>
+</svg>
