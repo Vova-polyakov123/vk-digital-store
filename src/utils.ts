@@ -45,3 +45,17 @@ export function reviewStars(rating: number): string {
 export function classNames(...values: Array<string | false | null | undefined>): string {
   return values.filter(Boolean).join(' ');
 }
+
+/**
+ * Проверяет ссылку на файл перед открытием: разрешены только http(s)
+ * и относительные пути сайта. Запрещает javascript:, data: и прочие
+ * схемы — защита от подмены file_url в базе.
+ */
+export function safeFileUrl(value: string | undefined): string | null {
+  const url = (value || '').trim();
+  if (!url) return null;
+  if (url.startsWith('//')) return null;
+  if (url.startsWith('/')) return url;
+  if (/^https?:\/\//i.test(url)) return url;
+  return null;
+}

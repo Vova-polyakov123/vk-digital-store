@@ -1660,6 +1660,18 @@
   color: #565d69;
 }
 
+/* Заметка о защите: вход владельца перед изменением товаров. */
+.admin-note {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border: 1px solid rgba(212, 175, 55, 0.35);
+  border-radius: 14px;
+  background: rgba(212, 175, 55, 0.08);
+  color: #c9cdd6;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 .admin-form__actions {
   display: flex;
   flex-wrap: wrap;

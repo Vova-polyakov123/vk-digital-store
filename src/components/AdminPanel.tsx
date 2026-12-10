@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Header } from '@vkontakte/vkui';
 import {
   Icon24AddOutline,
@@ -16,7 +16,14 @@ import {
   Icon24WriteOutline,
 } from '@vkontakte/icons';
 import type { AdminData, Product, Promo, Review, Viewer } from '../types';
-import { insertProduct, removeProductFromDb, updateProduct } from '../supabase';
+import {
+  getAdminSession,
+  insertProduct,
+  removeProductFromDb,
+  signInAdmin,
+  signOutAdmin,
+  updateProduct,
+} from '../supabase';
 import { formatDateTime, formatNumber, formatPrice, plural } from '../utils';
 
 interface AdminPanelProps {
@@ -66,6 +73,45 @@ export function AdminPanel({
   const [orderFilter, setOrderFilter] = useState<'all' | 'pending' | 'paid'>('all');
   const [orderBusyId, setOrderBusyId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  // Вход владельца: защищает запись и удаление товаров в Supabase.
+  const [ownerAuth, setOwnerAuth] = useState<'unknown' | 'in' | 'out'>('unknown');
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [signingIn, setSigningIn] = useState(false);
+
+  // При открытии панели проверяем, есть ли сохранённая сессия владельца.
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const session = await getAdminSession();
+      if (!cancelled) setOwnerAuth(session ? 'in' : 'out');
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleSignIn = async () => {
+    if (!loginEmail.trim() || !loginPassword) return;
+    setSigningIn(true);
+    try {
+      await signInAdmin(loginEmail.trim(), loginPassword);
+      setOwnerAuth('in');
+      setLoginPassword('');
+      onNotify('Вы вошли как владелец — запись в базу разрешена.', 'success');
+    } catch (error) {
+      onNotify(error instanceof Error ? error.message : 'Не удалось войти.', 'error');
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    await signOutAdmin();
+    setOwnerAuth('out');
+    resetForm();
+    onNotify('Вы вышли — запись в базу закрыта.', 'info');
+  };
 
   const setField = <K extends keyof ProductForm>(key: K, value: ProductForm[K]) => {
     setForm((current) => ({ ...current, [key]: value }));
@@ -355,16 +401,69 @@ export function AdminPanel({
           <Header
             size="m"
             subtitle={
-              editingId
-                ? 'Правки сразу уходят в таблицу products (Supabase)'
-                : 'Новая запись в таблицу products (Supabase)'
+              ownerAuth !== 'in'
+                ? 'Изменение товаров защищено входом владельца'
+                : editingId
+                  ? 'Правки сразу уходят в таблицу products (Supabase)'
+                  : 'Новая запись в таблицу products (Supabase)'
             }
           >
-            {editingId ? 'Редактирование товара' : 'Новый товар'}
+            {ownerAuth !== 'in'
+              ? 'Доступ к товарам'
+              : editingId
+                ? 'Редактирование товара'
+                : 'Новый товар'}
           </Header>
 
-          <div className="admin-form">
-            <div className="admin-form__grid">
+          {/* Вход владельца: без него форма и кнопки управления недоступны. */}
+          {ownerAuth !== 'in' && (
+            <div className="admin-form">
+              <p className="admin-note">
+                Добавлять, редактировать и удалять товары может только владелец.
+                Войдите по логину и паролю Supabase Auth — посторонним запись в базу закрыта.
+              </p>
+              <div className="admin-form__grid">
+                <label className="field">
+                  <span>Логин (email)</span>
+                  <input
+                    type="email"
+                    value={loginEmail}
+                    onChange={(event) => setLoginEmail(event.target.value)}
+                    placeholder="owner@example.com"
+                    autoComplete="username"
+                  />
+                </label>
+                <label className="field">
+                  <span>Пароль</span>
+                  <input
+                    type="password"
+                    value={loginPassword}
+                    onChange={(event) => setLoginPassword(event.target.value)}
+                    placeholder="••••••••"
+                    autoComplete="current-password"
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') void handleSignIn();
+                    }}
+                  />
+                </label>
+              </div>
+              <div className="admin-form__actions">
+                <button
+                  type="button"
+                  className="gold-button"
+                  onClick={() => void handleSignIn()}
+                  disabled={signingIn || !loginEmail.trim() || !loginPassword}
+                >
+                  <Icon24CrownOutline width={18} height={18} />
+                  {signingIn ? 'Проверяем…' : 'Войти как владелец'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {ownerAuth === 'in' && (
+            <div className="admin-form">
+              <div className="admin-form__grid">
               <label className="field">
                 <span>Название</span>
                 <input
@@ -451,11 +550,21 @@ export function AdminPanel({
                 </button>
               )}
             </div>
-          </div>
+            </div>
+          )}
 
           <Header size="s" subtitle={`${products.length} активов в каталоге`}>
             Каталог
           </Header>
+          {ownerAuth === 'in' && (
+            <div className="admin-form admin-form--inline">
+              <div className="admin-form__actions">
+                <button type="button" className="ghost-button" onClick={() => void handleSignOut()}>
+                  Выйти из аккаунта владельца
+                </button>
+              </div>
+            </div>
+          )}
           <div className="admin-list">
             {products.map((product) => (
               <div className="admin-row" key={product.id}>
@@ -475,14 +584,16 @@ export function AdminPanel({
                   </span>
                   {product.fileUrl && <small>{product.fileUrl}</small>}
                 </div>
-                <div className="admin-row__actions">
-                  <button type="button" className="icon-button" onClick={() => startEdit(product)} aria-label="Редактировать">
-                    <Icon24WriteOutline width={20} height={20} />
-                  </button>
-                  <button type="button" className="icon-button icon-button--danger" onClick={() => removeProduct(product)} aria-label="Удалить">
-                    <Icon24DeleteOutline width={20} height={20} />
-                  </button>
-                </div>
+                {ownerAuth === 'in' && (
+                  <div className="admin-row__actions">
+                    <button type="button" className="icon-button" onClick={() => startEdit(product)} aria-label="Редактировать">
+                      <Icon24WriteOutline width={20} height={20} />
+                    </button>
+                    <button type="button" className="icon-button icon-button--danger" onClick={() => removeProduct(product)} aria-label="Удалить">
+                      <Icon24DeleteOutline width={20} height={20} />
+                    </button>
+                  </div>
+                )}
               </div>
             ))}
           </div>

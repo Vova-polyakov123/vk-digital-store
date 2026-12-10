@@ -1,9 +1,12 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type Session } from '@supabase/supabase-js';
 import type { Product } from './types';
 
 /**
  * Ключи Supabase берутся из окружения Vercel, а значения по умолчанию
  * позволяют витрине работать и в локальной сборке без настройки .env.
+ * Это публичный (publishable) ключ — сам по себе он не даёт прав записи:
+ * запись открывает только RLS-политика, привязанная к аккаунту Supabase Auth
+ * (см. раздел «Безопасность» в README).
  */
 const SUPABASE_URL =
   import.meta.env.VITE_SUPABASE_URL || 'https://tydcnaaaxuopqekcryrh.supabase.co';
@@ -11,8 +14,40 @@ const SUPABASE_ANON_KEY =
   import.meta.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_ip78Do4dck-VFqX2ZCS3lA_nhmU6tjp';
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-  auth: { persistSession: false, autoRefreshToken: false },
+  auth: {
+    persistSession: true,
+    autoRefreshToken: true,
+    detectSessionInUrl: false,
+    storageKey: 'aurum_admin_session',
+  },
 });
+
+/**
+ * Вход владельца по логину и паролю Supabase Auth.
+ * После входа запросы идут с токеном сессии и проходят RLS-политику записи,
+ * поэтому чужие (без входа) записать или удалить товар не могут.
+ */
+export async function signInAdmin(email: string, password: string): Promise<void> {
+  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error) {
+    throw new Error(
+      error.message === 'Invalid login credentials'
+        ? 'Неверный логин или пароль.'
+        : error.message || 'Не удалось войти.',
+    );
+  }
+}
+
+/** Выход владельца: токен удаляется, запись в базу снова закрыта. */
+export async function signOutAdmin(): Promise<void> {
+  await supabase.auth.signOut();
+}
+
+/** Текущая сессия владельца (null — вход не выполнен). */
+export async function getAdminSession(): Promise<Session | null> {
+  const { data } = await supabase.auth.getSession();
+  return data.session;
+}
 
 /** Строка таблицы products: колонки названы в snake_case. */
 interface ProductRow {
@@ -97,20 +132,34 @@ function idKey(id: string): string | number {
   return /^\d+$/.test(id) ? Number(id) : id;
 }
 
+/**
+ * Проверка перед записью: без входа владельца операция не выполняется.
+ * Основная защита — RLS-политики в Supabase, это второй рубеж на стороне клиента.
+ */
+async function requireOwnerSession(): Promise<void> {
+  const session = await getAdminSession();
+  if (!session) {
+    throw new Error('Сессия владельца не найдена — войдите в панель управления.');
+  }
+}
+
 /** Добавляет новый товар в таблицу products. */
 export async function insertProduct(input: ProductInput): Promise<void> {
+  await requireOwnerSession();
   const { error } = await supabase.from('products').insert(input);
   if (error) throw new Error(error.message || 'Не удалось добавить товар.');
 }
 
 /** Обновляет поля существующего товара. */
 export async function updateProduct(id: string, patch: Partial<ProductInput>): Promise<void> {
+  await requireOwnerSession();
   const { error } = await supabase.from('products').update(patch).eq('id', idKey(id));
   if (error) throw new Error(error.message || 'Не удалось обновить товар.');
 }
 
 /** Удаляет товар из таблицы products. */
 export async function removeProductFromDb(id: string): Promise<void> {
+  await requireOwnerSession();
   const { error } = await supabase.from('products').delete().eq('id', idKey(id));
   if (error) throw new Error(error.message || 'Не удалось удалить товар.');
 }

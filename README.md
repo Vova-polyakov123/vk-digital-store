@@ -100,6 +100,41 @@ https://<ваш-домен>/api/vk-pay-callback
 - Админ-мутации требуют `ADMIN_VK_ID` и валидную сессию.
 - Пользовательские строки очищаются от управляющих символов и угловых скобок.
 
+### Защита товаров в Supabase
+
+Запись в таблицу `products` (добавление, редактирование, удаление) закрыта
+политиками RLS и доступна **только вошедшему владельцу**:
+
+- Публичный ключ в приложении даёт только чтение активных товаров витриной.
+- Панель управления показывает форму входа; без входа кнопки «Редактировать»,
+  «Удалить» и форма публикации недоступны.
+- На клиенте перед записью дополнительно проверяется сессия Supabase Auth
+  (второй рубеж; основная защита — политики на стороне базы).
+- Ссылки `file_url` и `cover_url` проверяются функцией `safeFileUrl`:
+  открываются только `http(s)://` и относительные пути (защита от `javascript:`).
+
+SQL-скрипт политик (выполнить в SQL Editor Supabase):
+
+```sql
+-- Чтение — всем, запись и удаление — только вошедшему владельцу.
+alter table public.products enable row level security;
+
+drop policy if exists "products_select_all" on public.products;
+drop policy if exists "products_write_owner" on public.products;
+
+create policy "products_select_all" on public.products
+  for select using (true);
+
+create policy "products_write_owner" on public.products
+  for all to authenticated
+  using (true) with check (true);
+```
+
+Создание аккаунта владельца: **Authentication → Users → Add user**
+(email и пароль, галочка «Auto confirm user»). Регистрацию через приложение
+отключите: **Authentication → Sign In / Providers → Email → Enable sign ups = off** —
+тогда войти сможете только вы.
+
 ## Деплой
 
 Проект рассчитан на Vercel: статическая сборка Vite + серверные функции из `api/`.

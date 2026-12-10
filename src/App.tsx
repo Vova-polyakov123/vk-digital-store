@@ -24,6 +24,7 @@ import {
   withBridgeTimeout,
 } from './api';
 import { fetchAllProducts, fetchProducts, subscribeToProducts } from './supabase';
+import { safeFileUrl } from './utils';
 import type { Product, Purchase, StorePayload, VkUser } from './types';
 import { AdminPanel } from './components/AdminPanel';
 import { HelpPanel } from './components/HelpPanel';
@@ -145,9 +146,10 @@ export default function App() {
   useEffect(() => {
     const unsubscribe = subscribeToProducts(() => {
       void loadProducts(true);
+      void loadAdminProducts();
     });
     return unsubscribe;
-  }, [loadProducts]);
+  }, [loadAdminProducts, loadProducts]);
 
   useEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect
@@ -175,12 +177,19 @@ export default function App() {
   /** Открывает PDF-файл товара из Supabase Storage в новой вкладке. */
   const handleReceive = useCallback(
     (product: Product) => {
-      if (!product.fileUrl) {
-        notify('Файл ещё не привязан к товару. Напишите в поддержку.', 'error');
+      // Проверка схемы ссылки — защита от опасных URL в поле file_url.
+      const fileUrl = safeFileUrl(product.fileUrl);
+      if (!fileUrl) {
+        notify(
+          product.fileUrl
+            ? 'Ссылка на файл небезопасна или некорректна. Обратитесь в поддержку.'
+            : 'Файл ещё не привязан к товару. Напишите в поддержку.',
+          'error',
+        );
         return;
       }
       const anchor = document.createElement('a');
-      anchor.href = product.fileUrl;
+      anchor.href = fileUrl;
       anchor.target = '_blank';
       anchor.rel = 'noopener noreferrer';
       document.body.appendChild(anchor);
