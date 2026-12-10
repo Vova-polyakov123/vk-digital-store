@@ -48,6 +48,7 @@ function toProduct(row: ProductRow): Product | null {
     size: '',
     coverUrl: String(row.cover_url || ''),
     fileUrl: row.file_url ? String(row.file_url) : undefined,
+    isActive: row.is_active !== false,
     createdAt: Number.isFinite(createdAt) ? createdAt : Date.now(),
     sales: 0,
   };
@@ -65,6 +66,53 @@ export async function fetchProducts(): Promise<Product[]> {
 
   const rows: ProductRow[] = Array.isArray(data) ? data : [];
   return rows.map(toProduct).filter((item): item is Product => item !== null);
+}
+
+/** Загружает все товары, включая скрытые — для панели управления. */
+export async function fetchAllProducts(): Promise<Product[]> {
+  const { data, error } = await supabase
+    .from('products')
+    .select('*')
+    .order('created_at', { ascending: false });
+
+  if (error) throw new Error(error.message || 'Не удалось загрузить товары из базы.');
+
+  const rows: ProductRow[] = Array.isArray(data) ? data : [];
+  return rows.map(toProduct).filter((item): item is Product => item !== null);
+}
+
+/** Данные товара в формате колонок таблицы products. */
+export interface ProductInput {
+  title: string;
+  category: string;
+  description: string;
+  price: number;
+  cover_url: string;
+  file_url: string;
+  is_active: boolean;
+}
+
+/** Числовой id приходит строкой — приводим к типу колонки. */
+function idKey(id: string): string | number {
+  return /^\d+$/.test(id) ? Number(id) : id;
+}
+
+/** Добавляет новый товар в таблицу products. */
+export async function insertProduct(input: ProductInput): Promise<void> {
+  const { error } = await supabase.from('products').insert(input);
+  if (error) throw new Error(error.message || 'Не удалось добавить товар.');
+}
+
+/** Обновляет поля существующего товара. */
+export async function updateProduct(id: string, patch: Partial<ProductInput>): Promise<void> {
+  const { error } = await supabase.from('products').update(patch).eq('id', idKey(id));
+  if (error) throw new Error(error.message || 'Не удалось обновить товар.');
+}
+
+/** Удаляет товар из таблицы products. */
+export async function removeProductFromDb(id: string): Promise<void> {
+  const { error } = await supabase.from('products').delete().eq('id', idKey(id));
+  if (error) throw new Error(error.message || 'Не удалось удалить товар.');
 }
 
 /**

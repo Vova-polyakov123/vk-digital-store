@@ -14,6 +14,7 @@ export interface Product {
   coverUrl: string;
   fileUrl?: string;
   badge?: string;
+  isActive: boolean;
   createdAt: number;
   sales: number;
 }

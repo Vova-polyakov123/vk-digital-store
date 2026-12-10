@@ -16,6 +16,7 @@ import {
   Icon24WriteOutline,
 } from '@vkontakte/icons';
 import type { AdminData, Product, Promo, Review, Viewer } from '../types';
+import { insertProduct, removeProductFromDb, updateProduct } from '../supabase';
 import { formatDateTime, formatNumber, formatPrice, plural } from '../utils';
 
 interface AdminPanelProps {
@@ -27,6 +28,7 @@ interface AdminPanelProps {
   mode: 'demo' | 'live';
   onAction: (action: string, payload?: Record<string, unknown>) => Promise<boolean>;
   onReload: () => Promise<void>;
+  onNotify: (message: string, kind?: 'success' | 'error' | 'info') => void;
 }
 
 type AdminTab = 'overview' | 'products' | 'orders' | 'promos' | 'reviews';
@@ -34,15 +36,11 @@ type AdminTab = 'overview' | 'products' | 'orders' | 'promos' | 'reviews';
 const EMPTY_FORM = {
   title: '',
   category: 'Гайды',
-  price: '2900',
-  format: 'PDF',
-  size: '',
+  price: '290',
   coverUrl: '',
   fileUrl: '',
-  badge: '',
-  shortDescription: '',
   description: '',
-  highlights: '',
+  isActive: 'true',
 };
 
 type ProductForm = typeof EMPTY_FORM;
@@ -56,6 +54,7 @@ export function AdminPanel({
   mode,
   onAction,
   onReload,
+  onNotify,
 }: AdminPanelProps) {
   const [tab, setTab] = useState<AdminTab>('overview');
   const [form, setForm] = useState<ProductForm>(EMPTY_FORM);
@@ -83,14 +82,10 @@ export function AdminPanel({
       title: product.title,
       category: product.category,
       price: String(product.price),
-      format: product.format,
-      size: product.size,
       coverUrl: product.coverUrl,
       fileUrl: product.fileUrl || '',
-      badge: product.badge || '',
-      shortDescription: product.shortDescription,
       description: product.description,
-      highlights: product.highlights.join('\n'),
+      isActive: product.isActive ? 'true' : 'false',
     });
     setTab('products');
   };
@@ -98,26 +93,33 @@ export function AdminPanel({
   const submitProduct = async () => {
     if (!form.title.trim() || !form.fileUrl.trim()) return;
     setSavingProduct(true);
-    const payload: Record<string, unknown> = {
-      title: form.title,
-      category: form.category,
-      price: Number(form.price) || 1,
-      format: form.format,
-      size: form.size,
-      coverUrl: form.coverUrl,
-      fileUrl: form.fileUrl,
-      badge: form.badge,
-      shortDescription: form.shortDescription,
-      description: form.description,
-      highlights: form.highlights
-        .split('\n')
-        .map((line) => line.trim())
-        .filter(Boolean),
+    const payload = {
+      title: form.title.trim(),
+      category: form.category.trim() || 'Гайды',
+      description: form.description.trim(),
+      price: Math.max(0, Math.round(Number(form.price) || 0)),
+      cover_url: form.coverUrl.trim(),
+      file_url: form.fileUrl.trim(),
+      is_active: form.isActive === 'true',
     };
-    if (editingId) payload.id = editingId;
-    const ok = await onAction(editingId ? 'update_product' : 'add_product', payload);
-    setSavingProduct(false);
-    if (ok) resetForm();
+    const wasEditing = Boolean(editingId);
+    try {
+      if (editingId) await updateProduct(editingId, payload);
+      else await insertProduct(payload);
+      resetForm();
+      await onReload();
+      onNotify(
+        wasEditing ? 'Товар обновлён — витрина уже показывает изменения.' : 'Товар добавлен в витрину.',
+        'success',
+      );
+    } catch (error) {
+      onNotify(
+        error instanceof Error ? error.message : 'Не удалось сохранить товар в Supabase.',
+        'error',
+      );
+    } finally {
+      setSavingProduct(false);
+    }
   };
 
   const submitPromo = async () => {
@@ -135,8 +137,17 @@ export function AdminPanel({
   };
 
   const removeProduct = async (product: Product) => {
-    if (!window.confirm(`Удалить «${product.title}»? Покупки останутся в архиве.`)) return;
-    await onAction('delete_product', { id: product.id });
+    if (!window.confirm(`Удалить «${product.title}» из базы Supabase? Действие необратимо.`)) return;
+    try {
+      await removeProductFromDb(product.id);
+      await onReload();
+      onNotify('Товар удалён из базы.', 'success');
+    } catch (error) {
+      onNotify(
+        error instanceof Error ? error.message : 'Не удалось удалить товар.',
+        'error',
+      );
+    }
   };
 
   const removePromo = async (promo: Promo) => {
@@ -174,6 +185,15 @@ export function AdminPanel({
     () => Object.entries(admin.referrals).sort((a, b) => b[1] - a[1]).slice(0, 12),
     [admin.referrals],
   );
+
+  // Категории формы: известные + те, что уже есть в базе товаров.
+  const categoryOptions = useMemo(() => {
+    const list = ['Гайды', 'Чек-листы', 'Пресеты', 'Шаблоны'];
+    for (const product of products) {
+      if (product.category && !list.includes(product.category)) list.push(product.category);
+    }
+    return list;
+  }, [products]);
 
   const tabs: Array<[AdminTab, string, number]> = [
     ['overview', 'Обзор', 0],
@@ -334,7 +354,11 @@ export function AdminPanel({
         <section className="admin-section">
           <Header
             size="m"
-            subtitle={editingId ? 'Измените поля и сохраните' : 'Заполните карточку нового актива'}
+            subtitle={
+              editingId
+                ? 'Правки сразу уходят в таблицу products (Supabase)'
+                : 'Новая запись в таблицу products (Supabase)'
+            }
           >
             {editingId ? 'Редактирование товара' : 'Новый товар'}
           </Header>
@@ -346,99 +370,68 @@ export function AdminPanel({
                 <input
                   value={form.title}
                   onChange={(event) => setField('title', event.target.value)}
-                  placeholder="Capital Blueprint"
-                  maxLength={80}
+                  placeholder="Быстрый старт в нейросетях"
+                  maxLength={120}
                 />
               </label>
               <label className="field">
                 <span>Категория</span>
-                <select
+                <input
+                  list="admin-categories"
                   value={form.category}
                   onChange={(event) => setField('category', event.target.value)}
-                >
-                  <option>Гайды</option>
-                  <option>Чек-листы</option>
-                  <option>Пресеты</option>
-                  <option>Шаблоны</option>
-                </select>
+                  placeholder="Гайды"
+                  maxLength={40}
+                />
+                <datalist id="admin-categories">
+                  {categoryOptions.map((item) => (
+                    <option key={item} value={item} />
+                  ))}
+                </datalist>
               </label>
               <label className="field">
                 <span>Цена, ₽</span>
                 <input
                   type="number"
-                  min={1}
+                  min={0}
                   value={form.price}
                   onChange={(event) => setField('price', event.target.value)}
                 />
               </label>
               <label className="field">
-                <span>Формат</span>
-                <input
-                  value={form.format}
-                  onChange={(event) => setField('format', event.target.value.toUpperCase())}
-                  placeholder="PDF / ZIP"
-                  maxLength={16}
-                />
-              </label>
-              <label className="field">
-                <span>Размер / объём</span>
-                <input
-                  value={form.size}
-                  onChange={(event) => setField('size', event.target.value)}
-                  placeholder="6,8 МБ · 48 стр."
-                  maxLength={40}
-                />
-              </label>
-              <label className="field">
-                <span>Бейдж</span>
-                <input
-                  value={form.badge}
-                  onChange={(event) => setField('badge', event.target.value)}
-                  placeholder="Флагман / Новинка"
-                  maxLength={24}
-                />
+                <span>Видимость</span>
+                <select
+                  value={form.isActive}
+                  onChange={(event) => setField('isActive', event.target.value)}
+                >
+                  <option value="true">В витрине</option>
+                  <option value="false">Скрыт</option>
+                </select>
               </label>
               <label className="field field--wide">
                 <span>Обложка (URL или /covers/…)</span>
                 <input
                   value={form.coverUrl}
                   onChange={(event) => setField('coverUrl', event.target.value)}
-                  placeholder="/covers/capital-blueprint.svg"
+                  placeholder="https://… или /covers/…"
                 />
               </label>
               <label className="field field--wide">
-                <span>Защищённая ссылка на файл</span>
+                <span>Ссылка на PDF-файл (file_url)</span>
                 <input
                   value={form.fileUrl}
                   onChange={(event) => setField('fileUrl', event.target.value)}
-                  placeholder="https://… или /demo/capital-blueprint.pdf"
+                  placeholder="https://…/storage/v1/object/public/…/файл.pdf"
                 />
               </label>
               <label className="field field--wide">
-                <span>Короткое описание</span>
-                <input
-                  value={form.shortDescription}
-                  onChange={(event) => setField('shortDescription', event.target.value)}
-                  placeholder="Одна строка для карточки витрины"
-                  maxLength={220}
-                />
-              </label>
-              <label className="field field--wide">
-                <span>Полное описание</span>
+                <span>Описание</span>
                 <textarea
                   value={form.description}
                   onChange={(event) => setField('description', event.target.value)}
                   rows={4}
                   maxLength={4000}
-                />
-              </label>
-              <label className="field field--wide">
-                <span>Что входит в пакет — по одному пункту на строку</span>
-                <textarea
-                  value={form.highlights}
-                  onChange={(event) => setField('highlights', event.target.value)}
-                  rows={4}
-                  placeholder={'48 страниц практики\nТаблица расчёта капитала\nЧек-лист проверки идей'}
+                  placeholder="Что внутри пакета и кому подойдёт"
                 />
               </label>
             </div>
@@ -476,7 +469,9 @@ export function AdminPanel({
                 <div className="admin-row__main">
                   <strong>{product.title}</strong>
                   <span>
-                    {product.category} · {formatPrice(product.price)} · {product.sales} продаж · {product.format}
+                    {product.category} · {formatPrice(product.price)} ·{' '}
+                    {product.isActive ? 'в витрине' : 'скрыт'} ·{' '}
+                    {product.fileUrl ? 'PDF' : 'файл не привязан'}
                   </span>
                   {product.fileUrl && <small>{product.fileUrl}</small>}
                 </div>

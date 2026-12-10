@@ -23,7 +23,7 @@ import {
   taptic,
   withBridgeTimeout,
 } from './api';
-import { fetchProducts, subscribeToProducts } from './supabase';
+import { fetchAllProducts, fetchProducts, subscribeToProducts } from './supabase';
 import type { Product, Purchase, StorePayload, VkUser } from './types';
 import { AdminPanel } from './components/AdminPanel';
 import { HelpPanel } from './components/HelpPanel';
@@ -61,6 +61,7 @@ export default function App() {
   const [category, setCategory] = useState('Все');
   const [search, setSearch] = useState('');
   const [products, setProducts] = useState<Product[]>([]);
+  const [adminProducts, setAdminProducts] = useState<Product[]>([]);
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
 
   const notify = useCallback((message: string, kind: ToastKind = 'info') => {
@@ -82,6 +83,15 @@ export default function App() {
     },
     [notify],
   );
+
+  /** Полный список товаров (включая скрытые) — для панели управления. */
+  const loadAdminProducts = useCallback(async (): Promise<void> => {
+    try {
+      setAdminProducts(await fetchAllProducts());
+    } catch {
+      // Ошибки списка управления покажутся при следующем действии.
+    }
+  }, []);
 
   const reload = useCallback(
     async (silent = false): Promise<StorePayload | null> => {
@@ -116,6 +126,7 @@ export default function App() {
         setStore(data);
         setFatalError('');
         void loadProducts();
+        void loadAdminProducts();
       } catch (error) {
         if (cancelled) return;
         setFatalError(errorMessage(error, 'Приложение временно недоступно. Попробуйте открыть его заново.'));
@@ -128,7 +139,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [loadProducts]);
+  }, [loadAdminProducts, loadProducts]);
 
   // Товары обновляются в реальном времени при любых изменениях таблицы products.
   useEffect(() => {
@@ -287,7 +298,8 @@ export default function App() {
 
   const refreshStore = useCallback(async () => {
     await reload(true);
-  }, [reload]);
+    await loadAdminProducts();
+  }, [loadAdminProducts, reload]);
 
   if (loading) {
     return (
@@ -385,13 +397,14 @@ export default function App() {
         {tab === 'admin' && store.viewer.isAdmin && store.admin && (
           <AdminPanel
             admin={store.admin}
-            products={store.products}
+            products={adminProducts}
             promos={store.promos}
             reviews={store.reviews}
             viewer={store.viewer}
             mode={store.mode}
             onAction={handleAdminAction}
             onReload={refreshStore}
+            onNotify={notify}
           />
         )}
 
