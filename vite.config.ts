@@ -93,6 +93,7 @@ export default defineConfig(({ mode }) => {
   }
 
   return {
+    base: '/vk-digital-store/',
     plugins: [react(), devApi()],
     build: {
       target: 'es2022',
