@@ -1,4 +1,15 @@
 ﻿node_modules
 dist
+dist-ssr
 .env
+.env.*
+!.env.example
 .vercel
+*.local
+.DS_Store
+Thumbs.db
+*.tsbuildinfo
+.vite
+coverage
+.data
+api/_lib/*.js

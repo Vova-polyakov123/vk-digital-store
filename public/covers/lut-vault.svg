@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#141821"/>
+      <stop offset="0.55" stop-color="#0B0D12"/>
+      <stop offset="1" stop-color="#07080B"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#F3E5AB"/>
+      <stop offset="0.5" stop-color="#D4AF37"/>
+      <stop offset="1" stop-color="#8C6410"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.78" cy="0.18" r="0.65">
+      <stop offset="0" stop-color="#B8892E" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#B8892E" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="60" height="60" patternUnits="userSpaceOnUse">
+      <path d="M 60 0 L 0 0 0 60" fill="none" stroke="#D4AF37" stroke-opacity="0.07" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="1200" height="800" fill="url(#bg)"/>
+  <rect width="1200" height="800" fill="url(#grid)"/>
+  <rect width="1200" height="800" fill="url(#glow)"/>
+  <rect x="42" y="42" width="1116" height="716" rx="20" fill="none" stroke="#D4AF37" stroke-opacity="0.28"/>
+  <rect x="58" y="58" width="1084" height="684" rx="12" fill="none" stroke="#D4AF37" stroke-opacity="0.1"/>
+  <g opacity="0.9">
+    <g transform="translate(710 190)">
+      <rect x="0" y="0" width="390" height="420" rx="18" fill="#0E1118" stroke="#D4AF37" stroke-opacity="0.3"/>
+      <rect x="24" y="26" width="150" height="168" rx="8" fill="#1C2430"/>
+      <rect x="186" y="26" width="180" height="168" rx="8" fill="#3A2D1C"/>
+      <rect x="24" y="206" width="180" height="188" rx="8" fill="#19302F"/>
+      <rect x="216" y="206" width="150" height="188" rx="8" fill="#2A1F2E"/>
+      <circle cx="99" cy="110" r="42" fill="#F3E5AB" opacity="0.18"/>
+      <circle cx="276" cy="110" r="42" fill="#D4AF37" opacity="0.28"/>
+      <path d="M24 330 Q90 280 150 320 T204 300" fill="none" stroke="#F3E5AB" stroke-width="4" opacity="0.7"/>
+      <path d="M216 320 Q280 270 366 330" fill="none" stroke="#D4AF37" stroke-width="4" opacity="0.7"/>
+    </g>
+  </g>
+  <text x="92" y="128" fill="#D4AF37" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="700" letter-spacing="8">CINEMATIC COLOR COLLECTION</text>
+  <text x="92" y="258" fill="#FFFFFF" font-family="Georgia, 'Times New Roman', serif" font-size="76" font-weight="700">LUT Vault</text>
+  <text x="96" y="318" fill="#B8BEC9" font-family="Arial, Helvetica, sans-serif" font-size="24" letter-spacing="2">42 ПРОФИЛЯ ДЛЯ ЗАКРЫТЫХ СЪЁМОК</text>
+  <line x1="92" y1="650" x2="360" y2="650" stroke="url(#gold)" stroke-width="3"/>
+  <text x="92" y="705" fill="#D4AF37" font-family="Arial, Helvetica, sans-serif" font-size="18" letter-spacing="6">AURUM · PRIVATE DIGITAL CLUB</text>
+  <text x="1060" y="705" fill="#6E7480" font-family="Arial, Helvetica, sans-serif" font-size="16" text-anchor="end" letter-spacing="3">EST. 2026</text>
+</svg>
