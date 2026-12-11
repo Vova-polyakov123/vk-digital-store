@@ -2,32 +2,144 @@ import { createClient, type Session } from '@supabase/supabase-js';
 import type { Product } from './types';
 
 /**
- * Ключи Supabase берутся из окружения Vercel, а значения по умолчанию
- * позволяют витрине работать и в локальной сборке без настройки .env.
- * Это публичный (publishable) ключ — сам по себе он не даёт прав записи:
- * запись открывает только RLS-политика, привязанная к аккаунту Supabase Auth
- * (см. раздел «Безопасность» в README).
+ * Ключи Supabase берутся из окружения.
+ * Если они не заданы, используем безопасный fallback на локальный каталог,
+ * чтобы витрина всегда открывалась.
  */
-const SUPABASE_URL =
-  import.meta.env.VITE_SUPABASE_URL || 'https://tydcnaaaxuopqekcryrh.supabase.co';
-const SUPABASE_ANON_KEY =
-  import.meta.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_ip78Do4dck-VFqX2ZCS3lA_nhmU6tjp';
+const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || '';
+const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
+const hasSupabase = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 
-export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-  auth: {
-    persistSession: true,
-    autoRefreshToken: true,
-    detectSessionInUrl: false,
-    storageKey: 'aurum_admin_session',
+export const supabase = createClient(
+  SUPABASE_URL || 'https://placeholder.supabase.co',
+  SUPABASE_ANON_KEY || 'public-anon-key',
+  {
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: false,
+      storageKey: 'aurum_admin_session',
+    },
   },
-});
+);
+
+/** Локальный каталог (fallback), чтобы магазин работал даже без Supabase. */
+export const DEFAULT_PRODUCTS: Product[] = [
+  {
+    id: '1',
+    title: 'Нейросети и промптинг: рабочая система',
+    category: 'Нейросети',
+    description: 'Практический гайд по промптингу: формула РКЦОФ, готовые шаблоны для контента, продаж и рутины, библиотека промптов и план внедрения на 7 дней. Подходит для предпринимателей, специалистов и создателей контента.',
+    shortDescription: 'Готовые промпты, структура РКЦОФ и план внедрения ИИ в ежедневную работу.',
+    highlights: ['Формула РКЦОФ для сильных промптов', 'Шаблоны для контента, продаж и рутины', 'План внедрения на 7 дней'],
+    price: 990,
+    oldPrice: 1990,
+    format: 'PDF',
+    size: '0.2 MB',
+    coverUrl: '/covers/ai-prompts.svg',
+    fileUrl: '/guides/ai-prompts-guide.pdf',
+    freePreviewUrl: '/guides/free-guide.pdf',
+    previewPages: ['/covers/preview-1.svg', '/covers/preview-2.svg', '/covers/preview-3.svg'],
+    badge: 'Хит',
+    isActive: true,
+    createdAt: Date.now(),
+    sales: 128,
+    rating: 4.9,
+    stockLeft: 12,
+  },
+  {
+    id: '2',
+    title: 'Автоматизация ВК: контент, продажи, рутина',
+    category: 'Автоматизация',
+    description: 'Система автоматизации сообщества и личной работы в ВК: контент-сетка на месяц, воронка, шаблоны ответов, лид-магнит, метрики и еженедельная оптимизация.',
+    shortDescription: 'Контент-сетка, воронка и шаблоны, которые экономят часы ручной работы в ВК.',
+    highlights: ['Контент-план на 4 недели', 'Воронка ВК: пост → заявка → продажа', 'Таблица метрик и оптимизация'],
+    price: 790,
+    oldPrice: 1490,
+    format: 'PDF',
+    size: '0.2 MB',
+    coverUrl: '/covers/vk-automation.svg',
+    fileUrl: '/guides/vk-automation-guide.pdf',
+    freePreviewUrl: '/guides/free-guide.pdf',
+    previewPages: ['/covers/preview-1.svg', '/covers/preview-2.svg', '/covers/preview-3.svg'],
+    badge: 'Новинка',
+    isActive: true,
+    createdAt: Date.now() - 1000,
+    sales: 84,
+    rating: 4.8,
+  },
+  {
+    id: '3',
+    title: 'Создание и запуск VK Mini App-магазина',
+    category: 'Гайды',
+    description: 'Пошаговый план запуска VK Mini App: архитектура, VK Bridge, безопасная проверка подписи, каталог, выдача файлов, деплой на Vercel и чек-лист перед публикацией.',
+    shortDescription: 'От идеи до опубликованного мини-приложения с каталогом и оплатой.',
+    highlights: ['Архитектура VK Mini App', 'Проверка launch params и безопасность', 'Деплой и чек-лист запуска'],
+    price: 1490,
+    oldPrice: 3980,
+    format: 'PDF',
+    size: '0.2 MB',
+    coverUrl: '/covers/vk-miniapp.svg',
+    fileUrl: '/guides/vk-miniapp-launch-guide.pdf',
+    freePreviewUrl: '/guides/free-guide.pdf',
+    previewPages: ['/covers/preview-1.svg', '/covers/preview-2.svg', '/covers/preview-3.svg'],
+    badge: 'Скидка -50%',
+    isActive: true,
+    createdAt: Date.now() - 2000,
+    sales: 56,
+    rating: 4.9,
+    stockLeft: 7,
+  },
+  {
+    id: '4',
+    title: 'Монетизация контента: от аудитории к продажам',
+    category: 'Гайды',
+    description: 'Практическая система монетизации: продуктовая линейка, оффер, продающий контент, работа с возражениями, промокоды, реферальная механика и повторные продажи.',
+    shortDescription: 'Понятная система: контент → доверие → продажа → повторные покупки.',
+    highlights: ['Продуктовая линейка и оффер', 'Контент, который ведёт к покупке', 'Промокоды и реферальный рост'],
+    price: 690,
+    oldPrice: 990,
+    format: 'PDF',
+    size: '0.2 MB',
+    coverUrl: '/covers/content-money.svg',
+    fileUrl: '/guides/content-monetization-guide.pdf',
+    freePreviewUrl: '/guides/free-guide.pdf',
+    previewPages: ['/covers/preview-1.svg', '/covers/preview-2.svg', '/covers/preview-3.svg'],
+    badge: 'Хит',
+    isActive: true,
+    createdAt: Date.now() - 3000,
+    sales: 102,
+    rating: 4.8,
+  },
+  {
+    id: '5',
+    title: 'Личная продуктивность: система без выгорания',
+    category: 'Продуктивность',
+    description: 'Система планирования без перегруза: правило 1-2-1, недельный обзор, фокус-спринты, энергия, привычки и план внедрения на 7 дней.',
+    shortDescription: 'Планирование, фокус и энергия — без перегруза и чувства вины.',
+    highlights: ['Правило 1-2-1 на день', 'Фокус-спринты 45/10', 'План внедрения на 7 дней'],
+    price: 590,
+    oldPrice: 1490,
+    format: 'PDF',
+    size: '0.2 MB',
+    coverUrl: '/covers/productivity.svg',
+    fileUrl: '/guides/productivity-system-guide.pdf',
+    freePreviewUrl: '/guides/free-guide.pdf',
+    previewPages: ['/covers/preview-1.svg', '/covers/preview-2.svg', '/covers/preview-3.svg'],
+    badge: 'Новинка',
+    isActive: true,
+    createdAt: Date.now() - 4000,
+    sales: 73,
+    rating: 4.7,
+  },
+];
 
 /**
  * Вход владельца по логину и паролю Supabase Auth.
- * После входа запросы идут с токеном сессии и проходят RLS-политику записи,
- * поэтому чужие (без входа) записать или удалить товар не могут.
+ * После входа запросы идут с токеном сессии и проходят RLS-политику записи.
  */
 export async function signInAdmin(email: string, password: string): Promise<void> {
+  if (!hasSupabase) throw new Error('Supabase не настроен. Укажите VITE_SUPABASE_URL и VITE_SUPABASE_ANON_KEY.');
   const { error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) {
     throw new Error(
@@ -40,11 +152,13 @@ export async function signInAdmin(email: string, password: string): Promise<void
 
 /** Выход владельца: токен удаляется, запись в базу снова закрыта. */
 export async function signOutAdmin(): Promise<void> {
+  if (!hasSupabase) return;
   await supabase.auth.signOut();
 }
 
 /** Текущая сессия владельца (null — вход не выполнен). */
 export async function getAdminSession(): Promise<Session | null> {
+  if (!hasSupabase) return null;
   const { data } = await supabase.auth.getSession();
   return data.session;
 }
@@ -89,31 +203,31 @@ function toProduct(row: ProductRow): Product | null {
   };
 }
 
+async function safeFetchProducts(activeOnly: boolean): Promise<Product[]> {
+  if (!hasSupabase) return DEFAULT_PRODUCTS.filter((p) => (activeOnly ? p.isActive : true));
+  try {
+    let query = supabase.from('products').select('*').order('created_at', { ascending: false });
+    if (activeOnly) query = query.eq('is_active', true);
+    const { data, error } = await query;
+    if (error) throw new Error(error.message || 'Не удалось загрузить каталог товаров.');
+    const rows: ProductRow[] = Array.isArray(data) ? data : [];
+    const mapped = rows.map(toProduct).filter((item): item is Product => item !== null);
+    // Если таблица пустая — показываем локальный каталог, чтобы витрина не была пустой.
+    return mapped.length > 0 ? mapped : DEFAULT_PRODUCTS.filter((p) => (activeOnly ? p.isActive : true));
+  } catch {
+    // Fallback: локальный каталог, чтобы магазин не пустовал.
+    return DEFAULT_PRODUCTS.filter((p) => (activeOnly ? p.isActive : true));
+  }
+}
+
 /** Загружает активные товары из Supabase: свежие сверху. */
 export async function fetchProducts(): Promise<Product[]> {
-  const { data, error } = await supabase
-    .from('products')
-    .select('*')
-    .eq('is_active', true)
-    .order('created_at', { ascending: false });
-
-  if (error) throw new Error(error.message || 'Не удалось загрузить каталог товаров.');
-
-  const rows: ProductRow[] = Array.isArray(data) ? data : [];
-  return rows.map(toProduct).filter((item): item is Product => item !== null);
+  return safeFetchProducts(true);
 }
 
 /** Загружает все товары, включая скрытые — для панели управления. */
 export async function fetchAllProducts(): Promise<Product[]> {
-  const { data, error } = await supabase
-    .from('products')
-    .select('*')
-    .order('created_at', { ascending: false });
-
-  if (error) throw new Error(error.message || 'Не удалось загрузить товары из базы.');
-
-  const rows: ProductRow[] = Array.isArray(data) ? data : [];
-  return rows.map(toProduct).filter((item): item is Product => item !== null);
+  return safeFetchProducts(false);
 }
 
 /** Данные товара в формате колонок таблицы products. */
@@ -134,9 +248,9 @@ function idKey(id: string): string | number {
 
 /**
  * Проверка перед записью: без входа владельца операция не выполняется.
- * Основная защита — RLS-политики в Supabase, это второй рубеж на стороне клиента.
  */
 async function requireOwnerSession(): Promise<void> {
+  if (!hasSupabase) throw new Error('Supabase не настроен. Добавьте VITE_SUPABASE_URL и VITE_SUPABASE_ANON_KEY.');
   const session = await getAdminSession();
   if (!session) {
     throw new Error('Сессия владельца не найдена — войдите в панель управления.');
@@ -165,11 +279,11 @@ export async function removeProductFromDb(id: string): Promise<void> {
 }
 
 /**
- * Подписывается на изменения таблицы products в реальном времени
- * и вызывает callback при добавлении, изменении или удалении товара.
+ * Подписывается на изменения таблицы products в реальном времени.
  * Возвращает функцию отписки.
  */
 export function subscribeToProducts(onChange: () => void): () => void {
+  if (!hasSupabase) return () => {};
   const channel = supabase
     .channel('products-realtime')
     .on(

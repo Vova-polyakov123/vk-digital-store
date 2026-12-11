@@ -48,7 +48,7 @@ export function sendError(res: VercelResponse, error: unknown): VercelResponse {
 
 export function methodNotAllowed(res: VercelResponse, allow: string): VercelResponse {
   res.setHeader('Allow', allow);
-  return res.status(405).json({ error: 'Метод не поддерживается' });
+  return res.status(405).json({ error: 'Метод не поддерживается.' });
 }
 
 export function getQueryString(req: VercelRequest, name: string): string {

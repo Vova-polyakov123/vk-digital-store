@@ -13,8 +13,8 @@ function text(value: unknown, max: number): string {
 }
 
 /**
- * Демонстрационное подтверждение оплаты. Работает только когда боевые ключи
- * VK Pay не настроены. В боевом режиме эндпоинт всегда отвечает 403.
+ * Демо-подтверждение оплаты. Работает только когда боевые ключи VK Pay не настроены.
+ * В боевом режиме эндпоинт должен отвечать 403.
  */
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   noStore(res);

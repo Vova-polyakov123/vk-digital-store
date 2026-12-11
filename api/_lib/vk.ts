@@ -14,9 +14,8 @@ export function envNumber(name: string, fallback = 0): number {
 }
 
 /**
- * Боевой режим включается только когда настроены все ключи, включая публичный
- * ключ VK Pay. Без него мы физически не сможем проверить платёжное уведомление,
- * поэтому честнее остаться в демо-режиме и не брать деньги.
+ * Включает демо-режим оплат, когда не настроены боевые ключи VK Pay.
+ * В этом режиме деньги не списываются и demo-pay разрешён.
  */
 export function isDemoPay(): boolean {
   return !(
@@ -45,7 +44,7 @@ export function getSupportConfig(): SupportConfig {
   return {
     link: env('SUPPORT_GROUP_LINK') || fallbackLink,
     email: env('SUPPORT_EMAIL'),
-    seller: env('SELLER_INFO'),
+    seller: env('SELLER_INFO') || 'AURUM PRIVATE DIGITAL CLUB',
   };
 }
 
@@ -86,9 +85,9 @@ function timingSafeEqualStrings(left: string, right: string): boolean {
 }
 
 /**
- * Проверка подписи параметров запуска VK.
+ * Проверяет подпись параметров запуска VK.
  * Алгоритм: HMAC-SHA256 по отсортированным vk_* параметрам,
- * значения кодируются через encodeURIComponent, результат — base64url.
+ * значения кодируются через encodeURIComponent, подпись сравнивается в base64url.
  */
 export function verifyLaunchParams(launch: string, secret: string): boolean {
   if (!launch || !secret) return false;
@@ -155,13 +154,12 @@ export function resolveViewer(req: VercelRequest): Viewer {
     };
   }
 
-  // Демо-режим без секрета приложения. Идентификатор приходит из VK Bridge
-  // или из демо-заголовка и никогда не подтверждает реальную покупку.
+  // Демо-режим для локальной разработки: без секрета подпись проверить нельзя.
   const demoId = getDemoUserId(req) || Number(params?.get('vk_user_id') || 0) || 0;
   /**
-   * В публичном демо-режиме заголовок x-demo-user-id нельзя считать доверенным:
-   * иначе любой посетитель выдал бы себя за владельца. Админ-доступ без
-   * VK_APP_SECRET разрешён только в локальной разработке.
+   * В локальном демо-режиме не даём админку по произвольному x-demo-user-id,
+   * иначе любой пользователь мог бы подтвердить чужие заказы.
+   * В бою доступ администратора определяется только через проверенную подпись VK.
    */
   const allowDemoAdmin = !process.env.VERCEL && process.env.NODE_ENV !== 'production';
   return {
@@ -192,9 +190,8 @@ export function createMerchantSign(merchantDataBase64: string, privateKey: strin
 }
 
 /**
- * Подпись приложения для VKWebAppOpenPayForm.
- * Официальный алгоритм: ключи по алфавиту, пары key=value без разделителей,
- * вложенные объекты — компактный JSON, затем защищённый ключ приложения и MD5.
+ * Подпись параметров для VKWebAppOpenPayForm.
+ * Алгоритм: ключи сортируются, объекты сериализуются как JSON, затем MD5.
  */
 export function createAppSign(
   input: {
@@ -237,9 +234,8 @@ export function getPayPublicKey(): string {
 }
 
 /**
- * VK Pay подписывает уведомление RSA-подписью по BASE64-строке data.
- * Официальный пример VKCOM использует openssl_verify по умолчанию (SHA-1),
- * поэтому сначала пробуем SHA-1, затем SHA-256 для совместимости.
+ * VK Pay подписывает уведомление RSA-подписью по BASE64-данным.
+ * Проверяем SHA-1 (основной) и SHA-256 (совместимость).
  */
 export function verifyPayNotification(data: string, signature: string, publicKey: string): boolean {
   if (!data || !signature || !publicKey) return false;

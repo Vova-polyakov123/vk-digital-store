@@ -40,10 +40,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const demo = isDemoPay();
 
     if (viewer.invalid) {
-      throw new HttpError(401, 'Не удалось подтвердить сессию ВКонтакте. Откройте приложение заново.');
+      throw new HttpError(401, 'Не удалось подтвердить сессию ВКонтакте. Перезапустите приложение.');
     }
     if (!demo && !viewer.verified) {
-      throw new HttpError(401, 'Оплата доступна только внутри приложения ВКонтакте.');
+      throw new HttpError(401, 'Покупка доступна только после подтверждённого входа через ВКонтакте.');
     }
     if (!viewer.id) {
       throw new HttpError(401, 'Не удалось определить пользователя ВКонтакте.');
@@ -60,7 +60,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const order = await mutateDb((db) => {
       const product = db.products.find((item) => item.id === productId);
-      if (!product) throw new HttpError(404, 'Товар не найден или снят с продажи');
+      if (!product) throw new HttpError(404, 'Товар не найден или уже снят с продажи');
 
       const promo = promoCode
         ? db.promos.find((item) => item.code === promoCode) || null
@@ -70,7 +70,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const amount = finalPrice(product.price, promo);
       const now = Date.now();
 
-      // Удаляем только зависшие неоплаченные заказы, чтобы база не разрасталась.
+      // Удаляем только просроченные неоплаченные заказы, чтобы не засорять хранилище.
       db.purchases = db.purchases.filter(
         (purchase) => purchase.status === 'paid' || now - purchase.createdAt < PENDING_TTL_MS,
       );
@@ -117,7 +117,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const appSecret = env('VK_APP_SECRET');
     if (!appId) throw new HttpError(500, 'Не настроен VK_APP_ID');
     if (!merchantId) throw new HttpError(500, 'Не настроен VK_MERCHANT_ID');
-    if (!privateKey) throw new HttpError(500, 'Не настроен приватный ключ продавца');
+    if (!privateKey) throw new HttpError(500, 'Не настроен приватный ключ мерчанта');
     if (!appSecret) throw new HttpError(500, 'Не настроен VK_APP_SECRET');
 
     const ts = Math.floor(Date.now() / 1000);
@@ -125,7 +125,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const merchantData = createMerchantData(order.orderId, ts, order.amount);
     const merchantSign = createMerchantSign(merchantData, privateKey);
 
-    // Порядок ключей в data важен: подпись приложения считается по этой строке.
+    // Порядок полей в data важен: сервер VK проверяет подпись по этой строке.
     const data = {
       currency: 'RUB',
       merchant_data: merchantData,

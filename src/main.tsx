@@ -7,27 +7,33 @@ import App from './App';
 import './index.css';
 import './App.css';
 
+// Инициализация VK Bridge. Вне ВКонтакте вызов безопасно упадёт в catch.
 bridge.send('VKWebAppInit').catch(() => {
-  // Вне ВКонтакте мост недоступен — приложение работает в демо-режиме.
+  // В обычном браузере мост недоступен — приложение работает в fallback-режиме.
 });
 
 /**
- * ВКонтакте присылает тему оформления. Мы не переключаем интерфейс на светлую:
- * Luxury Dark & Gold — часть фирменного стиля клуба.
+ * Слушаем тему оформления от ВКонтакте. Само переключение темы делает App,
+ * здесь только сохраняем схему VK как подсказку для первого рендера.
  */
 bridge.subscribe((event) => {
   if (event.detail.type === 'VKWebAppUpdateConfig') {
-    const data = event.detail.data as { scheme?: string };
+    const data = event.detail.data as { scheme?: string; appearance?: string };
     if (data.scheme) {
       document.documentElement.dataset.vkScheme = data.scheme;
+    }
+    if (data.appearance) {
+      document.documentElement.dataset.vkAppearance = data.appearance;
     }
   }
 });
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
+const root = ReactDOM.createRoot(document.getElementById('root')!);
+
+root.render(
   <React.StrictMode>
     <AdaptivityProvider>
-      <ConfigProvider colorScheme="dark">
+      <ConfigProvider>
         <App />
       </ConfigProvider>
     </AdaptivityProvider>

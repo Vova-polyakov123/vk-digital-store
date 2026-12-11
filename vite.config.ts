@@ -92,13 +92,16 @@ export default defineConfig(({ mode }) => {
     if (process.env[key] === undefined) process.env[key] = value;
   }
 
+  // Для Vercel/Netlify используем корень. Для GitHub Pages можно задать VITE_BASE=/repo-name/
+  const base = env.VITE_BASE || '/';
+
   return {
-    base: '/vk-digital-store/',
+    base,
     plugins: [react(), devApi()],
     build: {
       target: 'es2022',
       sourcemap: false,
-      chunkSizeWarningLimit: 900,
+      chunkSizeWarningLimit: 1200,
     },
   };
 });

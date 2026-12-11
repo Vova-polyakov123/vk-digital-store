@@ -235,10 +235,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (req.method !== 'POST') return methodNotAllowed(res, 'GET, POST');
     if (viewer.invalid) {
-      throw new HttpError(401, 'Не удалось подтвердить сессию ВКонтакте. Откройте приложение заново.');
+      throw new HttpError(401, 'Не удалось подтвердить сессию ВКонтакте. Перезапустите приложение.');
     }
     if (!viewer.demo && !viewer.verified) {
-      throw new HttpError(401, 'Подтвердите вход через ВКонтакте.');
+      throw new HttpError(401, 'Требуется подтверждённый вход через ВКонтакте.');
     }
 
     const action = text(body.action, 40);
@@ -263,7 +263,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (reviewText.length < 3) throw new HttpError(400, 'Отзыв слишком короткий');
 
         if (db.reviews.some((item) => item.userId === viewer.id && item.productId === productId)) {
-          throw new HttpError(409, 'Вы уже оставили отзыв об этом товаре');
+          throw new HttpError(409, 'Вы уже оставили отзыв на этот товар');
         }
 
         const entry: Review = {
@@ -283,7 +283,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (!viewer.isAdmin) {
-      throw new HttpError(403, 'Доступ только для владельца клуба');
+      throw new HttpError(403, 'Доступ только для администратора клуба');
     }
 
     if (action === 'add_product') {
@@ -321,7 +321,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const promo = await mutateDb((db) => {
         const code = text(payload.code, 24).toUpperCase();
         if (!/^[A-Z0-9_-]{3,24}$/.test(code)) {
-          throw new HttpError(400, 'Промокод: 3–24 символа, только A-Z, 0-9, _ и -');
+          throw new HttpError(400, 'Промокод: 3-24 символа, только A-Z, 0-9, _ и -');
         }
         const discountPercent = integer(payload.discountPercent, 1, 90, 10);
         const entry = { code, discountPercent, createdAt: Date.now() };

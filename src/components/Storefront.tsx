@@ -1,18 +1,11 @@
-import { useMemo, useState } from 'react';
-import { Search } from '@vkontakte/vkui';
-import {
-  Icon24CheckShieldOutline,
-  Icon24FlashOutline,
-  Icon24RefreshOutline,
-  Icon24TagOutline,
-  Icon24WalletOutline,
-} from '@vkontakte/icons';
-import type { Product, Promo, Review, VkUser, Viewer } from '../types';
-import { plural } from '../utils';
+import { useEffect, useMemo, useState } from 'react';
+import { Icon24CheckShieldOutline, Icon24ClockOutline, Icon24Filter, Icon24GiftOutline, Icon24Search, Icon24SunOutline, Icon28MoonOutline } from '@vkontakte/icons';
+import type { Product, Promo, Review, ThemeMode, Viewer, VkUser } from '../types';
+import { formatPrice } from '../utils';
 import { ProductCard } from './ProductCard';
 import { VipHeader } from './VipHeader';
 
-interface StorefrontProps {
+interface Props {
   user: VkUser;
   viewer: Viewer;
   mode: 'demo' | 'live';
@@ -25,76 +18,114 @@ interface StorefrontProps {
   search: string;
   referralCount: number;
   purchasesCount: number;
-  onPromoInput: (value: string) => void;
+  favorites: string[];
+  cart: string[];
+  cartSum: number;
+  bonusPoints: number;
+  theme: ThemeMode;
+  onPromoInput: (v: string) => void;
   onApplyPromo: () => void;
   onClearPromo: () => void;
-  onCategory: (value: string) => void;
-  onSearch: (value: string) => void;
-  onOpenProduct: (product: Product) => void;
-  onReceive: (product: Product) => void;
+  onCategory: (v: string) => void;
+  onSearch: (v: string) => void;
+  onOpenProduct: (p: Product) => void;
+  onToggleFavorite: (id: string) => void;
+  onToggleCart: (id: string) => void;
+  onClearCart: () => void;
   onInvite: () => void;
   onShare: () => void;
   onRefresh: () => void;
+  onToggleTheme: () => void;
 }
 
-export function Storefront({
-  user,
-  viewer,
-  mode,
-  products,
-  reviews,
-  promos,
-  activePromo,
-  promoInput,
-  category,
-  search,
-  referralCount,
-  purchasesCount,
-  onPromoInput,
-  onApplyPromo,
-  onClearPromo,
-  onCategory,
-  onSearch,
-  onOpenProduct,
-  onReceive,
-  onInvite,
-  onShare,
-  onRefresh,
-}: StorefrontProps) {
-  const [refreshing, setRefreshing] = useState(false);
+const BANNERS = [
+  {
+    eyebrow: 'НОВАЯ КОЛЛЕКЦИЯ',
+    title: 'Цифровые товары, которые экономят часы работы',
+    text: 'Гайды, шаблоны и системы с мгновенной выдачей. Покупка — в пару кликов.',
+    cta: 'Смотреть подборку',
+    accent: 'gold',
+  },
+  {
+    eyebrow: 'ПРОМОКОД START20',
+    title: 'Скидка 20% на первый заказ',
+    text: 'Введите START20 в поле промокода и получите скидку прямо сейчас.',
+    cta: 'Применить выгоду',
+    accent: 'violet',
+  },
+  {
+    eyebrow: 'БЕСПЛАТНЫЙ ФРАГМЕНТ',
+    title: 'Попробуйте перед покупкой',
+    text: 'У каждого гайда есть бесплатный демо-PDF — скачайте и оцените качество.',
+    cta: 'Получить демо',
+    accent: 'mint',
+  },
+];
+
+function useCountdown() {
+  // Фиксированный дедлайн акции (конец ближайших суток + 2 дня) для ощущения срочности.
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, []);
+  const base = new Date();
+  const deadline = new Date(base.getFullYear(), base.getMonth(), base.getDate() + 2, 23, 59, 59).getTime();
+  const diff = Math.max(0, deadline - now);
+  const h = Math.floor(diff / 3600000);
+  const m = Math.floor((diff % 3600000) / 60000);
+  const s = Math.floor((diff % 60000) / 1000);
+  return { h, m, s, label: `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` };
+}
+
+export function Storefront(props: Props) {
+  const {
+    user, viewer, mode, products, activePromo, promoInput,
+    category, search, referralCount, purchasesCount, favorites, cart, cartSum, bonusPoints, theme,
+    onPromoInput, onApplyPromo, onClearPromo, onCategory, onSearch, onOpenProduct,
+    onToggleFavorite, onToggleCart, onClearCart, onInvite, onShare, onRefresh, onToggleTheme,
+  } = props;
+
+  const [bannerIndex, setBannerIndex] = useState(0);
+  const countdown = useCountdown();
+
+  useEffect(() => {
+    const t = window.setInterval(() => setBannerIndex((i) => (i + 1) % BANNERS.length), 4500);
+    return () => window.clearInterval(t);
+  }, []);
+
+  const categories = useMemo(() => {
+    const base = ['Все'];
+    for (const p of products) {
+      if (p.category && !base.includes(p.category)) base.push(p.category);
+    }
+    return base;
+  }, [products]);
 
   const filtered = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    return products.filter((product) => {
-      const matchesCategory = category === 'Все' || product.category === category;
-      if (!matchesCategory) return false;
-      if (!query) return true;
-      return `${product.title} ${product.shortDescription} ${product.description} ${product.category}`
-        .toLowerCase()
-        .includes(query);
+    const q = search.trim().toLowerCase();
+    return products.filter((p) => {
+      if (category !== 'Все' && p.category !== category) return false;
+      if (!q) return true;
+      const hay = `${p.title} ${p.description} ${p.shortDescription} ${p.category} ${(p.highlights || []).join(' ')}`.toLowerCase();
+      return hay.includes(q);
     });
   }, [products, category, search]);
 
-  const handleRefresh = async () => {
-    setRefreshing(true);
-    try {
-      await onRefresh();
-    } finally {
-      window.setTimeout(() => setRefreshing(false), 350);
-    }
-  };
-
-  // Категории строятся из товаров Supabase, чтобы новые категории сразу появились в фильтре.
-  const categories = useMemo(() => {
-    const list = ['Все'];
-    for (const product of products) {
-      if (product.category && !list.includes(product.category)) list.push(product.category);
-    }
-    return list;
-  }, [products]);
+  const banner = BANNERS[bannerIndex];
 
   return (
-    <div className="page page--store">
+    <div className="page page-store">
+      <div className="topbar">
+        <div>
+          <div className="eyebrow">VK DIGITAL STORE</div>
+          <h1 className="page-title">Магазин цифровых товаров</h1>
+        </div>
+        <button className="icon-btn" type="button" onClick={onToggleTheme} aria-label="Переключить тему">
+          {theme === 'dark' ? <Icon24SunOutline /> : <Icon28MoonOutline width={24} height={24} />}
+        </button>
+      </div>
+
       <VipHeader
         user={user}
         viewer={viewer}
@@ -105,158 +136,141 @@ export function Storefront({
         onShare={onShare}
       />
 
-      <section className="hero" aria-label="О клубе">
-        <div className="hero__halo" />
-        <div className="hero__eyebrow">AURUM · PRIVATE DIGITAL CLUB</div>
-        <h2 className="hero__title">
-          Активы, которые
-          <br />
-          <span>работают на вас</span>
-        </h2>
-        <p className="hero__subtitle">
-          Закрытая витрина цифровых инструментов для капитала, эстетики и бизнеса. Без подписок,
-          без шума — только проверенные пакеты с мгновенной выдачей.
-        </p>
-        <div className="hero__stats">
-          <div>
-            <strong>{products.length}</strong>
-            <span>{plural(products.length, 'актив', 'актива', 'активов')}</span>
-          </div>
-          <div>
-            <strong>{reviews.length}</strong>
-            <span>{plural(reviews.length, 'отзыв', 'отзыва', 'отзывов')}</span>
-          </div>
-          <div>
-            <strong>{promos.length}</strong>
-            <span>{plural(promos.length, 'промокод', 'промокода', 'промокодов')}</span>
-          </div>
-        </div>
-      </section>
-
-      <section className="catalog" aria-label="Каталог">
-        <div className="section-heading">
-          <div>
-            <span className="section-eyebrow">THE COLLECTION</span>
-            <h2 className="section-title">Витрина активов</h2>
-          </div>
-          <button type="button" className="ghost-button ghost-button--compact" onClick={handleRefresh}>
-            <Icon24RefreshOutline width={17} height={17} className={refreshing ? 'spin' : undefined} />
-            {refreshing ? 'Обновляем' : 'Обновить'}
-          </button>
-        </div>
-
-        <div className="catalog-toolbar">
-          <Search
-            className="lux-search"
-            value={search}
-            onChange={(event) => onSearch(event.target.value)}
-            placeholder="Найти актив: капитал, LUT, питч-дек…"
-          />
-          <div className="promo-field">
-            <Icon24TagOutline width={18} height={18} />
-            <input
-              type="text"
-              value={promoInput}
-              onChange={(event) => onPromoInput(event.target.value.toUpperCase())}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') onApplyPromo();
-              }}
-              placeholder="Промокод"
-              maxLength={24}
-              aria-label="Промокод"
-            />
-            <button type="button" className="promo-apply" onClick={onApplyPromo}>
-              Применить
-            </button>
-          </div>
-        </div>
-
-        {activePromo && (
-          <div className="promo-banner">
-            <div>
-              <Icon24TagOutline width={20} height={20} />
-              <span>
-                Промокод <strong>{activePromo.code}</strong> активен: скидка {activePromo.discountPercent}%
-              </span>
-            </div>
-            <button type="button" className="promo-clear" onClick={onClearPromo}>
-              Сбросить
-            </button>
-          </div>
-        )}
-
-        <div className="chip-row" role="tablist" aria-label="Категории">
-          {categories.map((item) => (
-            <button
-              key={item}
-              type="button"
-              role="tab"
-              aria-selected={category === item}
-              className={category === item ? 'chip chip--active' : 'chip'}
-              onClick={() => onCategory(item)}
-            >
-              {item}
-            </button>
-          ))}
-        </div>
-
-        {filtered.length === 0 ? (
-          <div className="empty-state">
-            <div className="empty-state__icon">
-              <Icon24WalletOutline width={28} height={28} />
-            </div>
-            <h3>Ничего не найдено</h3>
-            <p>
-              {products.length === 0
-                ? 'Витрина пока пуста. Владелец клуба может добавить первый актив в разделе «Управление».'
-                : 'Попробуйте другой запрос или сбросьте фильтр категории.'}
-            </p>
-            <button type="button" className="ghost-button" onClick={() => onCategory('Все')}>
-              Показать все активы
-            </button>
-          </div>
-        ) : (
-          <div className="product-grid">
-            {filtered.map((product) => (
-              <ProductCard
-                key={product.id}
-                product={product}
-                onOpen={onOpenProduct}
-                onReceive={onReceive}
-              />
+      <section className={`hero-banner hero-banner--${banner.accent}`} onClick={() => {
+        if (bannerIndex === 1) { onPromoInput('START20'); onApplyPromo(); }
+        if (bannerIndex === 2) { const free = products[0]; if (free) onOpenProduct(free); }
+      }} role="button" tabIndex={0}>
+        <div className="hero-banner__glow" />
+        <div className="hero-banner__eyebrow">{banner.eyebrow}</div>
+        <h2 className="hero-banner__title">{banner.title}</h2>
+        <p className="hero-banner__text">{banner.text}</p>
+        <div className="hero-banner__row">
+          <span className="hero-banner__cta">{banner.cta}</span>
+          <div className="hero-banner__dots">
+            {BANNERS.map((_, i) => (
+              <button key={i} type="button" className={`dot ${i === bannerIndex ? 'dot--active' : ''}`} aria-label={`Баннер ${i + 1}`} onClick={(e) => { e.stopPropagation(); setBannerIndex(i); }} />
             ))}
           </div>
+        </div>
+      </section>
+
+      <div className="metrics-row">
+        <div className="metric-card">
+          <Icon24ClockOutline width={18} height={18} />
+          <div>
+            <span className="metric-label">Акция закончится через</span>
+            <strong className="metric-value metric-value--accent">{countdown.label}</strong>
+          </div>
+        </div>
+        <div className="metric-card">
+          <Icon24GiftOutline width={18} height={18} />
+          <div>
+            <span className="metric-label">Ваши бонусы</span>
+            <strong className="metric-value">{bonusPoints} баллов</strong>
+          </div>
+        </div>
+      </div>
+
+      <div className="search-row">
+        <div className="search-input-wrap">
+          <Icon24Search className="search-icon" />
+          <input
+            className="search-input"
+            value={search}
+            onChange={(e) => onSearch(e.target.value)}
+            placeholder="Поиск по товарам и гайдам…"
+            aria-label="Поиск по товарам"
+          />
+        </div>
+        <button className="icon-btn" type="button" onClick={onRefresh} aria-label="Обновить каталог" title="Обновить">
+          <Icon24Filter />
+        </button>
+      </div>
+
+      <div className="chips-row" aria-label="Категории">
+        {categories.map((c) => (
+          <button
+            key={c}
+            type="button"
+            className={`chip ${category === c ? 'chip--active' : ''}`}
+            onClick={() => onCategory(c)}
+          >
+            {c}
+          </button>
+        ))}
+      </div>
+
+      <div className="promo-row">
+        <input
+          className="promo-input"
+          value={promoInput}
+          onChange={(e) => onPromoInput(e.target.value)}
+          placeholder="Промокод (например, START20)"
+          aria-label="Промокод"
+        />
+        {activePromo ? (
+          <button className="btn btn-secondary" type="button" onClick={onClearPromo}>Сбросить</button>
+        ) : (
+          <button className="btn btn-primary" type="button" onClick={onApplyPromo}>Применить</button>
         )}
-      </section>
+      </div>
+      {activePromo && (
+        <div className="promo-active">
+          <Icon24CheckShieldOutline width={16} height={16} />
+          <span>Промокод <strong>{activePromo.code}</strong> активен — скидка {activePromo.discountPercent}%</span>
+        </div>
+      )}
 
-      <section className="trust-strip" aria-label="Преимущества">
-        <div className="trust-strip__item">
-          <Icon24CheckShieldOutline width={22} height={22} />
-          <div>
-            <strong>Без лишних шагов</strong>
-            <span>Каталог подключён к базе Supabase и всегда показывает актуальные товары.</span>
-          </div>
+      <div className="section-head">
+        <div>
+          <h2 className="section-title">Витрина</h2>
+          <p className="section-sub">{filtered.length} товаров · мгновенная выдача после оплаты</p>
         </div>
-        <div className="trust-strip__item">
-          <Icon24FlashOutline width={22} height={22} />
-          <div>
-            <strong>Мгновенная выдача</strong>
-            <span>Файл открывается в новой вкладке сразу после нажатия кнопки.</span>
-          </div>
-        </div>
-        <div className="trust-strip__item">
-          <Icon24TagOutline width={22} height={22} />
-          <div>
-            <strong>Приватные условия</strong>
-            <span>Промокоды и предложения доступны участникам клуба.</span>
-          </div>
-        </div>
-      </section>
+        {cart.length > 0 && (
+          <button className="btn btn-ghost" type="button" onClick={onClearCart}>Очистить корзину ({cart.length})</button>
+        )}
+      </div>
 
-      <footer className="lux-footer">
-        <span>AURUM · PRIVATE DIGITAL CLUB</span>
-        <span>Цифровые товары · VK Mini App</span>
-      </footer>
+      {filtered.length === 0 ? (
+        <div className="empty-state">
+          <div className="empty-icon">🔎</div>
+          <h3>Ничего не найдено</h3>
+          <p>Попробуйте изменить запрос или выбрать другую категорию.</p>
+        </div>
+      ) : (
+        <div className="products-grid">
+          {filtered.map((product) => (
+            <ProductCard
+              key={product.id}
+              product={product}
+              isFavorite={favorites.includes(product.id)}
+              inCart={cart.includes(product.id)}
+              onOpen={onOpenProduct}
+              onToggleFavorite={onToggleFavorite}
+              onToggleCart={onToggleCart}
+            />
+          ))}
+        </div>
+      )}
+
+      {cart.length > 0 && (
+        <div className="cart-summary glass">
+          <div>
+            <div className="cart-summary__title">Корзина</div>
+            <div className="cart-summary__sub">{cart.length} товар(ов) {activePromo ? `· скидка ${activePromo.discountPercent}%` : ''}</div>
+          </div>
+          <div className="cart-summary__right">
+            <div className="cart-summary__sum">{formatPrice(cartSum)}</div>
+            <div className="cart-summary__hint">Откройте товар для оформления</div>
+          </div>
+        </div>
+      )}
+
+      <div className="trust-grid">
+        <div className="trust-card"><span className="trust-emoji">⚡</span><div><strong>Мгновенная выдача</strong><p>Файл доступен сразу после подтверждения оплаты.</p></div></div>
+        <div className="trust-card"><span className="trust-emoji">🔒</span><div><strong>Безопасная оплата</strong><p>Платёж и подпись проверяются на сервере.</p></div></div>
+        <div className="trust-card"><span className="trust-emoji">💎</span><div><strong>Премиум-качество</strong><p>Структурированные PDF с практикой и чек-листами.</p></div></div>
+      </div>
     </div>
   );
 }

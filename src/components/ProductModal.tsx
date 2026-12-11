@@ -1,196 +1,123 @@
-import {
-  Icon24CancelOutline,
-  Icon24CheckCircleOutline,
-  Icon24CheckShieldOutline,
-  Icon24ClockOutline,
-  Icon24DocumentOutline,
-  Icon24DownloadOutline,
-  Icon24FlashOutline,
-  Icon24StarsOutline,
-} from '@vkontakte/icons';
-import { ModalPage, ModalPageHeader } from '@vkontakte/vkui';
+import { ModalPage, ModalPageHeader, PanelHeaderClose } from '@vkontakte/vkui';
+import { Icon24DownloadOutline, Icon24Like, Icon24LikeOutline } from '@vkontakte/icons';
 import type { Product, Review } from '../types';
-import { averageRating, formatPrice, reviewStars } from '../utils';
+import { formatPrice } from '../utils';
 
-interface ProductModalProps {
+interface Props {
+  id: string;
   product: Product;
   reviews: Review[];
+  isFavorite: boolean;
+  inCart: boolean;
   onClose: () => void;
-  onReceive: (product: Product) => void;
+  onReceive: (p: Product) => void;
+  onFreePreview: (p: Product) => void;
+  onToggleFavorite: (id: string) => void;
+  onToggleCart: (id: string) => void;
 }
 
-export function ProductModal({
-  product,
-  reviews,
-  onClose,
-  onReceive,
-}: ProductModalProps) {
-  const rating = averageRating(reviews.map((review) => review.rating));
+export function ProductModal({ id, product, reviews, isFavorite, inCart, onClose, onReceive, onFreePreview, onToggleFavorite, onToggleCart }: Props) {
+  const discount = product.oldPrice && product.oldPrice > product.price
+    ? Math.round((1 - product.price / product.oldPrice) * 100)
+    : 0;
 
   return (
     <ModalPage
-      id="product"
-      className="lux-modal-page"
-      size="l"
-      settlingHeight={92}
-      hideCloseButton
-      header={
-        <ModalPageHeader
-          noSeparator
-          before={<span className="modal-brand">AURUM</span>}
-          after={
-            <button type="button" className="icon-button" aria-label="Закрыть" onClick={onClose}>
-              <Icon24CancelOutline width={22} height={22} />
-            </button>
-          }
-        >
-          <span className="modal-header-title">Карточка актива</span>
-        </ModalPageHeader>
-      }
+      id={id}
       onClose={onClose}
-      footer={
-        <div className="modal-footer">
-          <div className="modal-footer__price">
-            <span>Стоимость пакета</span>
-            <strong>{formatPrice(product.price)}</strong>
-          </div>
-          <button
-            type="button"
-            className="gold-button modal-buy-button"
-            disabled={!product.fileUrl}
-            onClick={() => onReceive(product)}
-          >
-            <Icon24DownloadOutline width={20} height={20} />
-            {product.fileUrl ? 'Получить / Скачать' : 'Файл не добавлен'}
-          </button>
-        </div>
-      }
+      header={<ModalPageHeader before={<PanelHeaderClose onClick={onClose} />}>{product.title}</ModalPageHeader>}
+      settlingHeight={100}
     >
-      <div className="modal-content">
-        <div className="modal-cover">
+      <div className="modal-product">
+        <div className="modal-product__hero">
           {product.coverUrl ? (
-            <img src={product.coverUrl} alt={product.title} />
+            <img src={product.coverUrl} alt={product.title} className="modal-product__cover" />
           ) : (
-            <div className="modal-cover__fallback">{product.title}</div>
+            <div className="modal-product__cover modal-product__cover--fallback">{product.category}</div>
           )}
-          <div className="modal-cover__shade" />
-          <div className="modal-cover__meta">
-            <span className="registry-badge">{product.category}</span>
-            <span className="registry-badge registry-badge--muted">{product.format}</span>
-            {product.badge && <span className="registry-badge registry-badge--gold">{product.badge}</span>}
+          <div className="modal-product__hero-overlay">
+            {product.badge && <span className="badge badge--gold">{product.badge}</span>}
+            {discount > 0 && <span className="badge badge--sale">Скидка -{discount}%</span>}
           </div>
         </div>
 
-        <div className="modal-intro">
-          <div className="modal-kicker">
-            <Icon24StarsOutline width={16} height={16} />
-            PRIVATE DIGITAL ASSET
+        <div className="modal-product__body">
+          <div className="modal-product__meta">
+            <span className="product-card__category">{product.category}</span>
+            {product.rating ? <span className="product-card__rating">★ {product.rating.toFixed(1)}</span> : null}
+            {product.stockLeft ? <span className="stock-pill">Осталось {product.stockLeft} шт.</span> : null}
           </div>
-          <h2 className="modal-title">{product.title}</h2>
-          <p className="modal-subtitle">{product.shortDescription}</p>
-          <div className="modal-meta">
-            <span>
-              <Icon24DocumentOutline width={16} height={16} />
-              {product.size || 'цифровой файл'}
-            </span>
-            <span>
-              <Icon24CheckCircleOutline width={16} height={16} />
-              {product.sales > 0 ? `${product.sales} покупок` : 'новый релиз'}
-            </span>
-            {reviews.length > 0 && (
-              <span>
-                <span className="modal-stars">{reviewStars(rating)}</span>
-                {rating.toFixed(1)} · {reviews.length} отз.
-              </span>
-            )}
+
+          <h2 className="modal-product__title">{product.title}</h2>
+          <p className="modal-product__desc">{product.description}</p>
+
+          <div className="price-block price-block--lg">
+            <span className="price-current">{formatPrice(product.price)}</span>
+            {product.oldPrice ? <span className="price-old">{formatPrice(product.oldPrice)}</span> : null}
+            {discount > 0 ? <span className="price-save">Экономия {formatPrice(product.oldPrice! - product.price)}</span> : null}
           </div>
-        </div>
 
-        <div className="modal-section">
-          <h3>Описание</h3>
-          <p className="modal-description">{product.description}</p>
-        </div>
+          <div className="modal-product__actions">
+            <button type="button" className="btn btn-primary btn-full" onClick={() => onReceive(product)}>
+              Получить материал
+            </button>
+            <div className="modal-product__actions-row">
+              <button type="button" className={`btn btn-secondary ${inCart ? 'btn-secondary--active' : ''}`} onClick={() => onToggleCart(product.id)}>
+                {inCart ? 'В корзине' : 'В корзину'}
+              </button>
+              <button type="button" className={`btn btn-secondary ${isFavorite ? 'btn-secondary--active' : ''}`} onClick={() => onToggleFavorite(product.id)}>
+                {isFavorite ? <Icon24Like /> : <Icon24LikeOutline />} {isFavorite ? 'В избранном' : 'В избранное'}
+              </button>
+            </div>
+            <button type="button" className="btn btn-ghost btn-full" onClick={() => onFreePreview(product)}>
+              <Icon24DownloadOutline width={18} height={18} /> Скачать бесплатный фрагмент
+            </button>
+          </div>
 
-        <div className="modal-section">
-          <h3>Что входит в пакет</h3>
-          {product.highlights.length > 0 ? (
-            <ul className="feature-list">
-              {product.highlights.map((highlight) => (
-                <li key={highlight}>
-                  <Icon24CheckCircleOutline width={18} height={18} />
-                  <span>{highlight}</span>
-                </li>
+          <div className="modal-section">
+            <h3>Что внутри PDF</h3>
+            <ul className="check-list">
+              {(product.highlights?.length ? product.highlights : ['Практические шаги и шаблоны', 'Чек-листы для внедрения', 'Структурированный план действий']).map((h) => (
+                <li key={h}><span className="check">✓</span>{h}</li>
               ))}
             </ul>
-          ) : (
-            <p className="modal-description">
-              Цифровой пакет в формате {product.format}. Состав описан в карточке товара.
-            </p>
-          )}
-        </div>
-
-        <div className="trust-grid">
-          <div className="trust-card">
-            <Icon24FlashOutline width={22} height={22} />
-            <strong>Мгновенная выдача</strong>
-            <p>Файл появляется в личном сейфе сразу после подтверждения платежа.</p>
           </div>
-          <div className="trust-card">
-            <Icon24CheckShieldOutline width={22} height={22} />
-            <strong>Гарантия качества</strong>
-            <p>Проверенные материалы и поддержка, если файл не открывается.</p>
-          </div>
-          <div className="trust-card">
-            <Icon24ClockOutline width={22} height={22} />
-            <strong>Доступ навсегда</strong>
-            <p>Ссылка привязана к вашему VK ID и не требует повторной оплаты.</p>
-          </div>
-        </div>
 
-        <div className="modal-section">
-          <h3>Как это работает</h3>
-          <ol className="step-list">
-            <li>
-              <span>01</span>
-              Нажмите «Получить / Скачать» в карточке пакета.
-            </li>
-            <li>
-              <span>02</span>
-              Файл откроется в новой вкладке из защищённого хранилища.
-            </li>
-            <li>
-              <span>03</span>
-              Сохраните пакет на устройство — ссылка останется активной.
-            </li>
-          </ol>
-        </div>
-
-        {reviews.length > 0 && (
           <div className="modal-section">
-            <h3>Отзывы участников</h3>
-            <div className="modal-reviews">
-              {reviews.slice(0, 4).map((review) => (
-                <div className="modal-review" key={review.id}>
-                  <div className="modal-review__head">
-                    <strong>{review.userName}</strong>
-                    <span>{reviewStars(review.rating)}</span>
-                  </div>
-                  <p>{review.text}</p>
-                  <small>{review.date}</small>
+            <h3>Превью страниц</h3>
+            <div className="preview-pages">
+              {(product.previewPages?.length ? product.previewPages : ['/covers/preview-1.svg', '/covers/preview-2.svg', '/covers/preview-3.svg']).map((src, i) => (
+                <div className="preview-page" key={src + i}>
+                  <img src={src} alt={`Превью страницы ${i + 1}`} loading="lazy" />
+                  <span>Стр. {i + 1}</span>
                 </div>
               ))}
             </div>
           </div>
-        )}
 
-        <div className="modal-guarantee">
-          <Icon24CheckShieldOutline width={22} height={22} />
-          <div>
-            <strong>Безопасная выдача</strong>
-            <p>
-              Файлы хранятся в защищённом хранилище и открываются по прямой ссылке на товар.
-              Данные вашей карты магазин не получает и не хранит.
-            </p>
+          <div className="modal-section">
+            <h3>Отзывы покупателей</h3>
+            {reviews.length === 0 ? (
+              <p className="muted">Пока нет отзывов. Будьте первым после покупки!</p>
+            ) : (
+              <div className="reviews-list">
+                {reviews.map((r) => (
+                  <div className="review-card" key={r.id}>
+                    <div className="review-card__head">
+                      <strong>{r.userName}</strong>
+                      <span className="review-card__rating">{'★'.repeat(Math.max(1, Math.min(5, r.rating)))}{'☆'.repeat(5 - Math.max(1, Math.min(5, r.rating)))}</span>
+                    </div>
+                    <p>{r.text}</p>
+                    <span className="review-card__date">{r.date}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="modal-section modal-section--note">
+            <strong>Как получить товар</strong>
+            <p>После оплаты файл будет доступен в разделе «Покупки». В демо-режиме можно открыть привязанный PDF напрямую.</p>
           </div>
         </div>
       </div>

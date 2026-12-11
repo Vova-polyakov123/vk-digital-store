@@ -58,7 +58,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   try {
     if (isDemoPay()) {
-      throw new HttpError(403, 'Платёжные уведомления отключены: VK Pay работает в демо-режиме.');
+      throw new HttpError(403, 'Callback отключён: VK Pay работает в демо-режиме.');
     }
 
     const body = readBody(req);
@@ -66,7 +66,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const signature = typeof body.signature === 'string'
       ? body.signature.replace(/ /g, '+').replace(/-/g, '+').replace(/_/g, '/')
       : '';
-    if (!data || !signature) throw new HttpError(400, 'Некорректное платёжное уведомление');
+    if (!data || !signature) throw new HttpError(400, 'Некорректное уведомление VK Pay');
 
     const publicKey = getPayPublicKey();
     if (!publicKey) {
@@ -102,7 +102,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         transactionId,
         notifyType,
         'ERR_STATUS',
-        `Неизвестный статус платежа: ${status || 'пусто'}`,
+        `Неподдерживаемый статус платежа: ${status || 'неизвестно'}`,
       );
     }
 

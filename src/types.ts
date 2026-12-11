@@ -9,14 +9,19 @@ export interface Product {
   shortDescription: string;
   highlights: string[];
   price: number;
+  oldPrice?: number;
   format: string;
   size: string;
   coverUrl: string;
+  previewPages?: string[];
   fileUrl?: string;
+  freePreviewUrl?: string;
   badge?: string;
   isActive: boolean;
   createdAt: number;
   sales: number;
+  rating?: number;
+  stockLeft?: number;
 }
 
 export interface Promo {
@@ -149,3 +154,5 @@ export interface VkUser {
   name: string;
   photo: string;
 }
+
+export type ThemeMode = 'dark' | 'light';

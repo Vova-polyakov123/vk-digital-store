@@ -1,16 +1,7 @@
-import {
-  Icon24CheckShieldOutline,
-  Icon24CopyOutline,
-  Icon24CrownOutline,
-  Icon24DocumentOutline,
-  Icon24InfoCircleOutline,
-  Icon24LockOpenOutline,
-  Icon24ShareOutline,
-  Icon24UsersOutline,
-} from '@vkontakte/icons';
+import { Icon24MessageOutline, Icon24ShareOutline, Icon24UsersOutline, Icon24CopyOutline, Icon24InfoCircleOutline } from '@vkontakte/icons';
 import type { SupportConfig, Viewer } from '../types';
 
-interface HelpPanelProps {
+interface Props {
   support: SupportConfig;
   viewer: Viewer;
   mode: 'demo' | 'live';
@@ -21,182 +12,57 @@ interface HelpPanelProps {
   onJoinGroup: () => void;
 }
 
-export function HelpPanel({
-  support,
-  viewer,
-  mode,
-  appId,
-  groupId,
-  onShare,
-  onCopy,
-  onJoinGroup,
-}: HelpPanelProps) {
+export function HelpPanel({ support, viewer, mode, appId, groupId, onShare, onCopy, onJoinGroup }: Props) {
   return (
-    <div className="page page--help">
-      <header className="page-header">
+    <div className="page">
+      <div className="section-head">
         <div>
-          <span className="section-eyebrow">CONCIERGE</span>
-          <h1 className="page-title">Помощь и оферта</h1>
-          <p className="page-subtitle">
-            Правила клуба, документы и поддержка. Мы отвечаем по существу и без скриптов.
-          </p>
+          <div className="eyebrow">ПОДДЕРЖКА</div>
+          <h1 className="page-title">Помощь и информация</h1>
+          <p className="section-sub">Ответы на частые вопросы и контакты магазина.</p>
         </div>
-        <div className="help-seal">
-          <Icon24CrownOutline width={22} height={22} />
-          <span>{viewer.id ? `ID ${viewer.id}` : 'GUEST'}</span>
-        </div>
-      </header>
-
-      <section className="help-support-card">
-        <div className="help-support-card__icon">
-          <Icon24InfoCircleOutline width={26} height={26} />
-        </div>
-        <div>
-          <h2>Поддержка участников</h2>
-          <p>
-            Вопрос по оплате, доступу или файлу? Напишите в сообщество клуба — приложите номер
-            заказа из вкладки «Мои покупки».
-          </p>
-          <div className="help-support-card__actions">
-            <a className="gold-button gold-button--small" href={support.link} target="_blank" rel="noreferrer">
-              <Icon24UsersOutline width={18} height={18} />
-              Написать в поддержку
-            </a>
-            {support.email && (
-              <a className="ghost-button ghost-button--compact" href={`mailto:${support.email}`}>
-                {support.email}
-              </a>
-            )}
-          </div>
-        </div>
-      </section>
-
-      <div className="help-grid">
-        <details className="faq-item" open>
-          <summary>
-            <Icon24DocumentOutline width={20} height={20} />
-            Публичная оферта
-          </summary>
-          <div className="faq-content">
-            <p>
-              Настоящая оферта описывает условия приобретения цифровых товаров в приложении AURUM
-              (далее — «Магазин»). Оплата означает полное согласие с условиями.
-            </p>
-            <h4>1. Предмет</h4>
-            <p>
-              Магазин предоставляет доступ к цифровым файлам: гайдам, чек-листам, пресетам и
-              шаблонам. Товар не является физическим предметом и не требует доставки.
-            </p>
-            <h4>2. Цена и оплата</h4>
-            <p>
-              Цена указывается в рублях и фиксируется на сервере в момент создания заказа. Оплата
-              проходит через VK Pay. Магазин не получает и не хранит данные банковских карт.
-            </p>
-            <h4>3. Выдача</h4>
-            <p>
-              После подтверждения платежа в разделе «Мои покупки» появляется персональная ссылка на
-              файл. Ссылка привязана к VK ID покупателя. Передача ссылки третьим лицам запрещена.
-            </p>
-            <h4>4. Возврат</h4>
-            <p>
-              Цифровой товар считается предоставленным с момента открытия доступа к файлу. Если файл
-              не был выдан или повреждён, обратитесь в поддержку — мы восстановим доступ или
-              вернём средства.
-            </p>
-            <h4>5. Ответственность</h4>
-            <p>
-              Материалы носят информационный характер и не являются индивидуальной инвестиционной
-              рекомендацией. Покупатель принимает решения самостоятельно.
-            </p>
-            <p className="faq-muted">
-              Продавец: {support.seller || 'AURUM PRIVATE DIGITAL CLUB'} · Режим: {mode === 'demo' ? 'демонстрационный' : 'боевой VK Pay'}
-            </p>
-          </div>
-        </details>
-
-        <details className="faq-item">
-          <summary>
-            <Icon24LockOpenOutline width={20} height={20} />
-            Политика конфиденциальности
-          </summary>
-          <div className="faq-content">
-            <h4>Какие данные используются</h4>
-            <p>
-              VK ID, имя и аватар из VKWebAppGetUserInfo, история заказов и отзывы. Эти данные нужны
-              для привязки покупок, выдачи файлов и поддержки.
-            </p>
-            <h4>Где хранятся данные</h4>
-            <p>
-              Заказы хранятся в защищённом хранилище магазина (Vercel KV или локальная база в
-              зависимости от конфигурации). Платёжные реквизиты карты не сохраняются.
-            </p>
-            <h4>Передача третьим лицам</h4>
-            <p>
-              Данные не продаются и не передаются рекламным сетям. Платёжная информация обрабатывается
-              VK Pay в рамках его собственных правил.
-            </p>
-            <h4>Ваши права</h4>
-            <p>
-              Вы можете запросить удаление отзывов и персональной истории покупок через поддержку.
-              Заказы, необходимые для бухгалтерского учёта, могут храниться в обезличенном виде.
-            </p>
-          </div>
-        </details>
-
-        <details className="faq-item">
-          <summary>
-            <Icon24CheckShieldOutline width={20} height={20} />
-            Доставка и безопасность
-          </summary>
-          <div className="faq-content">
-            <h4>Мгновенная выдача</h4>
-            <p>
-              Файл доступен сразу после подтверждения платежа. Если статус заказа «Ожидает» —
-              обновите список через несколько секунд.
-            </p>
-            <h4>Защита ссылки</h4>
-            <p>
-              Скачивание проходит через серверную проверку токена и статуса оплаты. Прямые ссылки на
-              файлы не публикуются в интерфейсе.
-            </p>
-            <h4>Проблемы с файлом</h4>
-            <p>
-              Если PDF или ZIP не открывается, напишите в поддержку с номером заказа. Мы проверим
-              выдачу и при необходимости заменим файл.
-            </p>
-          </div>
-        </details>
       </div>
 
-      <section className="help-actions">
-        <div>
-          <h3>Расскажите о клубе</h3>
-          <p>Личная ссылка открывает доступ к витрине и фиксирует приглашение.</p>
+      <div className="help-grid">
+        <div className="glass help-card">
+          <h3><Icon24InfoCircleOutline width={18} height={18} /> Как получить товар</h3>
+          <ol className="help-list">
+            <li>Выберите гайд на витрине и откройте карточку товара.</li>
+            <li>Нажмите «Получить материал» — в демо-режиме файл откроется сразу.</li>
+            <li>В боевом режиме после оплаты VK Pay файл появится в разделе «Покупки».</li>
+          </ol>
         </div>
-        <div className="help-actions__buttons">
-          <button type="button" className="gold-button gold-button--small" onClick={onCopy}>
-            <Icon24CopyOutline width={18} height={18} />
-            Скопировать ссылку
-          </button>
-          <button type="button" className="ghost-button ghost-button--compact" onClick={onShare}>
-            <Icon24ShareOutline width={17} height={17} />
-            Поделиться
-          </button>
-          {groupId > 0 && (
-            <button type="button" className="ghost-button ghost-button--compact" onClick={onJoinGroup}>
-              <Icon24UsersOutline width={17} height={17} />
-              Вступить в клуб
-            </button>
-          )}
-        </div>
-      </section>
 
-      <footer className="lux-footer">
-        <span>AURUM · PRIVATE DIGITAL CLUB</span>
-        <span>
-          {appId > 0 ? `VK Mini App #${appId}` : 'VK Mini App'} · {mode === 'demo' ? 'Demo' : 'VK Pay'}
-        </span>
-      </footer>
+        <div className="glass help-card">
+          <h3><Icon24MessageOutline width={18} height={18} /> Поддержка</h3>
+          <p className="muted">Если файл не открылся или есть вопрос по заказу — напишите нам.</p>
+          <div className="help-actions">
+            {support.link && <a className="btn btn-primary" href={support.link} target="_blank" rel="noreferrer">Написать в поддержку</a>}
+            {support.email && <a className="btn btn-secondary" href={`mailto:${support.email}`}>{support.email}</a>}
+          </div>
+          {support.seller && <p className="muted" style={{ marginTop: 10 }}>Продавец: {support.seller}</p>}
+        </div>
+
+        <div className="glass help-card">
+          <h3><Icon24UsersOutline width={18} height={18} /> Сообщество и бонусы</h3>
+          <p className="muted">Поделитесь магазином с другом в ВК и получите бонусные баллы. Реферальная ссылка привязывается к вашему VK ID.</p>
+          <div className="help-actions">
+            <button className="btn btn-primary" type="button" onClick={onShare}><Icon24ShareOutline width={16} height={16} /> Поделиться в ВК</button>
+            <button className="btn btn-secondary" type="button" onClick={onCopy}><Icon24CopyOutline width={16} height={16} /> Скопировать реф-ссылку</button>
+            {groupId > 0 && <button className="btn btn-ghost" type="button" onClick={onJoinGroup}>Вступить в сообщество</button>}
+          </div>
+        </div>
+
+        <div className="glass help-card">
+          <h3>Статус системы</h3>
+          <div className="status-list">
+            <div className="status-row"><span>Режим оплат</span><strong className={mode === 'demo' ? 'status-warn' : 'status-ok'}>{mode === 'demo' ? 'Демо (без списаний)' : 'Боевой (VK Pay)'}</strong></div>
+            <div className="status-row"><span>ID приложения</span><strong>{appId || 'не задан'}</strong></div>
+            <div className="status-row"><span>Ваш VK ID</span><strong>{viewer.id || 'гость'}</strong></div>
+            <div className="status-row"><span>Доступ администратора</span><strong className={viewer.isAdmin ? 'status-ok' : 'muted'}>{viewer.isAdmin ? 'Да' : 'Нет'}</strong></div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

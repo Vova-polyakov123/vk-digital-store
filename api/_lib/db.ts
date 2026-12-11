@@ -58,12 +58,14 @@ function toText(value: unknown, fallback = ''): string {
   return typeof value === 'string' ? value : fallback;
 }
 
+const KNOWN_CATEGORIES: Category[] = ['Гайды', 'Чек-листы', 'Пресеты', 'Шаблоны', 'Нейросети', 'Автоматизация', 'Продуктивность'];
+
 function normalizeProduct(raw: any): Product | null {
   if (!raw || typeof raw !== 'object') return null;
   const id = toText(raw.id).trim();
   const title = toText(raw.title).trim();
   if (!id || !title) return null;
-  const category: Category = (['Гайды', 'Чек-листы', 'Пресеты', 'Шаблоны', 'Аудио', 'Видео', 'Шаблоны сайтов', 'Маркетинг', 'Дизайн', 'Бизнес-плани'] as Category[]).includes(raw.category)
+  const category: Category = KNOWN_CATEGORIES.includes(raw.category)
     ? raw.category
     : 'Гайды';
   return {
@@ -217,11 +219,11 @@ async function kvEval(script: string, keys: string[], args: string[]): Promise<a
     cache: 'no-store',
   });
   if (!response.ok) {
-    throw new HttpError(503, 'Хранилище временно недоступно. Попробуйте через минуту.');
+    throw new HttpError(503, 'Хранилище магазина недоступно. Попробуйте позже.');
   }
   const payload: any = await response.json();
   if (payload?.error) {
-    throw new HttpError(503, 'Хранилище временно недоступно. Попробуйте через минуту.');
+    throw new HttpError(503, 'Хранилище магазина недоступно. Попробуйте позже.');
   }
   return payload?.result;
 }
@@ -232,15 +234,15 @@ async function kvGet(): Promise<any | null> {
     cache: 'no-store',
   });
   if (!response.ok) {
-    throw new HttpError(503, 'Хранилище временно недоступно. Попробуйте через минуту.');
+    throw new HttpError(503, 'Хранилище магазина недоступно. Попробуйте позже.');
   }
   const payload: any = await response.json();
   if (payload?.error) {
-    throw new HttpError(503, 'Хранилище временно недоступно. Попробуйте через минуту.');
+    throw new HttpError(503, 'Хранилище магазина недоступно. Попробуйте позже.');
   }
   if (payload?.result === null || payload?.result === undefined) return null;
   if (typeof payload.result !== 'string') {
-    throw new HttpError(503, 'Хранилище вернуло данные в неизвестном формате.');
+    throw new HttpError(503, 'Хранилище вернуло данные в неверном формате.');
   }
   try {
     return JSON.parse(payload.result);
@@ -294,8 +296,8 @@ async function readRaw(): Promise<any | null> {
   if (isVercel && !warnedAboutEphemeralStorage) {
     warnedAboutEphemeralStorage = true;
     console.warn(
-      '[store] Vercel KV не настроен: данные будут храниться во временном файле инстанса. ' +
-        'Подключите KV_REST_API_URL и KV_REST_API_TOKEN для постоянного хранения.',
+      '[store] Vercel KV не настроен: данные будут храниться только в памяти функции. ' +
+        'Добавьте KV_REST_API_URL и KV_REST_API_TOKEN для постоянного хранения.',
     );
   }
   return fileGet();
@@ -339,20 +341,19 @@ async function acquireKvLock(): Promise<string> {
     if (result === 1 || result === '1') return token;
     await delay(LOCK_RETRY_DELAY_MS);
   }
-  throw new HttpError(503, 'Идёт сохранение другого заказа. Повторите через несколько секунд.');
+  throw new HttpError(503, 'Магазин занят обработкой заказа. Попробуйте через пару секунд.');
 }
 
 async function releaseKvLock(token: string): Promise<void> {
   try {
     await kvEval(UNLOCK_SCRIPT, [LOCK_KEY], [token]);
   } catch {
-    // Блокировка автоматически истечёт через 12 секунд. Ошибка освобождения не критична.
+    // Блокировка истечёт сама по TTL.
   }
 }
 
 /**
- * Единственная точка изменения базы. Для Vercel KV используется распределённая
- * блокировка, чтобы два параллельных заказа не перезаписали друг друга.
+ * Атомарно изменяет базу данных. Для Vercel KV используется распределённая блокировка.
  */
 export async function mutateDb<T>(mutator: (db: StoreDb) => T | Promise<T>): Promise<T> {
   if (kvAvailable()) {

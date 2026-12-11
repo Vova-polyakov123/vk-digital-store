@@ -1,10 +1,11 @@
 ﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import bridge from '@vkontakte/vk-bridge';
-import { AppRoot, ModalRoot, Snackbar, Spinner, Tabbar, TabbarItem } from '@vkontakte/vkui';
+import { AppRoot, ConfigProvider, ModalRoot, Snackbar, Spinner, Tabbar, TabbarItem } from '@vkontakte/vkui';
 import {
   Icon24CancelOutline,
   Icon24CheckCircleOutline,
   Icon24InfoCircleOutline,
+  Icon28BookmarkOutline,
   Icon28HelpCircleOutline,
   Icon28SettingsOutline,
   Icon28ShoppingCartOutline,
@@ -25,14 +26,16 @@ import {
 } from './api';
 import { fetchAllProducts, fetchProducts, subscribeToProducts } from './supabase';
 import { safeFileUrl } from './utils';
-import type { Product, Purchase, StorePayload, VkUser } from './types';
+import { addBonusPoints, cartTotal, clearCart, loadBonusPoints, loadCart, loadFavorites, loadTheme, saveTheme, toggleCart, toggleFavorite } from './storage';
+import type { Product, Purchase, StorePayload, ThemeMode, VkUser } from './types';
 import { AdminPanel } from './components/AdminPanel';
+import { FavoritesPanel } from './components/FavoritesPanel';
 import { HelpPanel } from './components/HelpPanel';
 import { ProductModal } from './components/ProductModal';
 import { PurchasesPanel } from './components/PurchasesPanel';
 import { Storefront } from './components/Storefront';
 
-type Tab = 'store' | 'purchases' | 'admin' | 'help';
+type Tab = 'store' | 'favorites' | 'purchases' | 'admin' | 'help';
 type ToastKind = 'success' | 'error' | 'info';
 
 interface ToastState {
@@ -41,11 +44,67 @@ interface ToastState {
   kind: ToastKind;
 }
 
-const GUEST: VkUser = { id: 0, name: 'Гость клуба', photo: '' };
+const GUEST: VkUser = { id: 0, name: 'Гость', photo: '' };
+const BOOT_TIMEOUT_MS = 7000;
+
+/** Дополняет товары из Supabase маркетинговыми данными для витрины. */
+function enrichProduct(product: Product): Product {
+  const badgeByIndex: Record<string, string> = {
+    '1': 'Хит',
+    '2': 'Новинка',
+    '3': 'Скидка -50%',
+    '4': 'Хит',
+    '5': 'Новинка',
+  };
+  const oldPriceByIndex: Record<string, number> = {
+    '1': 1990,
+    '2': 1490,
+    '3': 3980,
+    '4': 990,
+    '5': 1490,
+  };
+  const highlightsByIndex: Record<string, string[]> = {
+    '1': ['Готовые промпты под реальные задачи', 'Чек-листы для ежедневной работы', 'Пошаговые сценарии внедрения ИИ'],
+    '2': ['Схемы автоматизации постинга', 'Шаблоны контент-плана на месяц', 'Готовые цепочки прогрева'],
+    '3': ['Архитектура мини-приложения', 'Чек-лист запуска и публикации', 'Примеры монетизации и воронки'],
+    '4': ['Формулы продающих постов', 'План монетизации на 30 дней', 'Готовые шаблоны офферов'],
+    '5': ['Система планирования без перегруза', 'Шаблон недельного спринта', 'Чек-лист фокуса и привычек'],
+  };
+  const previews = product.previewPages?.length
+    ? product.previewPages
+    : ['/covers/preview-1.svg', '/covers/preview-2.svg', '/covers/preview-3.svg'];
+
+  const enriched: Product = {
+    ...product,
+    badge: product.badge || badgeByIndex[product.id],
+    oldPrice: product.oldPrice || oldPriceByIndex[product.id],
+    highlights: product.highlights?.length ? product.highlights : (highlightsByIndex[product.id] || []),
+    previewPages: previews,
+    freePreviewUrl: product.freePreviewUrl || '/guides/free-guide.pdf',
+    stockLeft: product.stockLeft ?? (product.id === '3' ? 7 : product.id === '1' ? 12 : undefined),
+    rating: product.rating ?? (product.id === '2' ? 4.9 : 4.8),
+  };
+  return enriched;
+}
 
 function errorMessage(error: unknown, fallback: string): string {
   if (error instanceof Error && error.message) return error.message;
   return fallback;
+}
+
+function withHardTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return new Promise<T>((resolve) => {
+    const timer = window.setTimeout(() => resolve(fallback), ms);
+    promise
+      .then((value) => {
+        window.clearTimeout(timer);
+        resolve(value);
+      })
+      .catch(() => {
+        window.clearTimeout(timer);
+        resolve(fallback);
+      });
+  });
 }
 
 export default function App() {
@@ -64,10 +123,33 @@ export default function App() {
   const [products, setProducts] = useState<Product[]>([]);
   const [adminProducts, setAdminProducts] = useState<Product[]>([]);
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
+  const [favorites, setFavorites] = useState<string[]>(() => loadFavorites());
+  const [cart, setCart] = useState<string[]>(() => loadCart());
+  const [bonusPoints, setBonusPoints] = useState<number>(() => loadBonusPoints());
+  const [theme, setTheme] = useState<ThemeMode>(() => {
+    const saved = loadTheme();
+    if (saved) return saved;
+    const vkScheme = document.documentElement.dataset.vkScheme || '';
+    return vkScheme.includes('light') ? 'light' : 'dark';
+  });
 
   const notify = useCallback((message: string, kind: ToastKind = 'info') => {
     setToast({ id: toastId.current, message, kind });
     toastId.current += 1;
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    document.body.dataset.theme = theme;
+    saveTheme(theme);
+  }, [theme]);
+
+  // Адаптация под тему ВКонтакте при первом запуске, если пользователь не выбирал вручную.
+  useEffect(() => {
+    const saved = loadTheme();
+    if (saved) return;
+    const scheme = document.documentElement.dataset.vkScheme || '';
+    if (scheme.includes('light')) setTheme('light');
   }, []);
 
   /** Каталог берётся только из таблицы products в Supabase. */
@@ -75,7 +157,7 @@ export default function App() {
     async (silent = false): Promise<void> => {
       try {
         const list = await fetchProducts();
-        setProducts(list);
+        setProducts(list.map(enrichProduct));
       } catch (error) {
         if (!silent) {
           notify(errorMessage(error, 'Не удалось загрузить каталог товаров.'), 'error');
@@ -88,7 +170,7 @@ export default function App() {
   /** Полный список товаров (включая скрытые) — для панели управления. */
   const loadAdminProducts = useCallback(async (): Promise<void> => {
     try {
-      setAdminProducts(await fetchAllProducts());
+      setAdminProducts((await fetchAllProducts()).map(enrichProduct));
     } catch {
       // Ошибки списка управления покажутся при следующем действии.
     }
@@ -105,7 +187,23 @@ export default function App() {
       } catch (error) {
         const message = errorMessage(error, 'Не удалось загрузить данные магазина.');
         if (!silent) notify(message, 'error');
-        if (!store) setFatalError(message);
+        // Fallback: даже без сервера показываем витрину из Supabase.
+        if (!store) {
+          setStore({
+            mode: 'demo',
+            viewer: { id: 0, isAdmin: false, demo: true, verified: false },
+            appId: 0,
+            groupId: 0,
+            support: { link: 'https://vk.com/im', email: '', seller: '' },
+            products: [],
+            promos: [{ code: 'START20', discountPercent: 20 }],
+            reviews: [],
+            purchases: [],
+            referralCount: 0,
+            serverTime: Date.now(),
+          });
+          setFatalError('');
+        }
         return null;
       }
     },
@@ -117,20 +215,51 @@ export default function App() {
 
     const boot = async () => {
       try {
-        const launch = await getLaunchString();
-        const vkUser = await fetchVkUser();
+        const launch = await withHardTimeout(getLaunchString(), 2500, '');
+        const vkUser = await withHardTimeout(fetchVkUser(), 2500, null);
         if (vkUser && !launch) setDemoUserId(vkUser.id);
         if (vkUser && !cancelled) setUser(vkUser);
 
-        const data = await loadStore();
+        const data = await withHardTimeout(loadStore(), BOOT_TIMEOUT_MS, null);
         if (cancelled) return;
-        setStore(data);
-        setFatalError('');
-        void loadProducts();
+        if (data) {
+          setStore(data);
+          setFatalError('');
+        } else {
+          // Безопасный fallback: витрина работает даже без API.
+          setStore({
+            mode: 'demo',
+            viewer: { id: 0, isAdmin: false, demo: true, verified: false },
+            appId: 0,
+            groupId: 0,
+            support: { link: 'https://vk.com/im', email: '', seller: '' },
+            products: [],
+            promos: [{ code: 'START20', discountPercent: 20 }],
+            reviews: [],
+            purchases: [],
+            referralCount: 0,
+            serverTime: Date.now(),
+          });
+        }
+        void loadProducts(true);
         void loadAdminProducts();
       } catch (error) {
         if (cancelled) return;
-        setFatalError(errorMessage(error, 'Приложение временно недоступно. Попробуйте открыть его заново.'));
+        // Никогда не зависаем на загрузке: показываем fallback.
+        setStore({
+          mode: 'demo',
+          viewer: { id: 0, isAdmin: false, demo: true, verified: false },
+          appId: 0,
+          groupId: 0,
+          support: { link: 'https://vk.com/im', email: '', seller: '' },
+          products: [],
+          promos: [{ code: 'START20', discountPercent: 20 }],
+          reviews: [],
+          purchases: [],
+          referralCount: 0,
+          serverTime: Date.now(),
+        });
+        setFatalError(errorMessage(error, ''));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -152,13 +281,13 @@ export default function App() {
   }, [loadAdminProducts, loadProducts]);
 
   useEffect(() => {
-    // oxlint-disable-next-line react/set-state-in-effect
+    // Если пользователь не админ — не пускаем в кабинет.
     if (tab === 'admin' && store && !store.viewer.isAdmin) setTab('store');
   }, [tab, store]);
 
   useEffect(() => {
+    // Сбрасываем неактивный промокод.
     if (!activePromoCode || !store) return;
-    // oxlint-disable-next-line react/set-state-in-effect
     if (!store.promos.some((promo) => promo.code === activePromoCode)) setActivePromoCode('');
   }, [activePromoCode, store]);
 
@@ -174,32 +303,31 @@ export default function App() {
 
   const paidPurchases = store?.purchases.filter((purchase) => purchase.status === 'paid') || [];
 
-  /** Открывает PDF-файл товара из Supabase Storage в новой вкладке. */
-  const handleReceive = useCallback(
-    (product: Product) => {
-      // Проверка схемы ссылки — защита от опасных URL в поле file_url.
-      const fileUrl = safeFileUrl(product.fileUrl);
-      if (!fileUrl) {
-        notify(
-          product.fileUrl
-            ? 'Ссылка на файл небезопасна или некорректна. Обратитесь в поддержку.'
-            : 'Файл ещё не привязан к товару. Напишите в поддержку.',
-          'error',
-        );
-        return;
-      }
-      const anchor = document.createElement('a');
-      anchor.href = fileUrl;
-      anchor.target = '_blank';
-      anchor.rel = 'noopener noreferrer';
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      taptic('success');
-      notify('Файл открывается в новой вкладке.', 'success');
-    },
-    [notify],
-  );
+  /** Открывает PDF-файл товара (или купленный файл) в новой вкладке. */
+  const openFile = useCallback((url: string | undefined, successMessage: string) => {
+    const fileUrl = safeFileUrl(url);
+    if (!fileUrl) {
+      notify('Файл недоступен или ссылка некорректна.', 'error');
+      return;
+    }
+    const anchor = document.createElement('a');
+    anchor.href = fileUrl;
+    anchor.target = '_blank';
+    anchor.rel = 'noopener noreferrer';
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    taptic('success');
+    notify(successMessage, 'success');
+  }, [notify]);
+
+  const handleReceive = useCallback((product: Product) => {
+    openFile(product.fileUrl, 'Файл открывается в новой вкладке.');
+  }, [openFile]);
+
+  const handleFreePreview = useCallback((product: Product) => {
+    openFile(product.freePreviewUrl || '/guides/free-guide.pdf', 'Бесплатный фрагмент открыт.');
+  }, [openFile]);
 
   const handleDownload = useCallback(
     async (purchase: Purchase) => {
@@ -209,7 +337,7 @@ export default function App() {
       }
       setBusyOrderId(purchase.orderId);
       const url = new URL(purchase.downloadUrl, window.location.origin).toString();
-      const filename = `${purchase.title.replace(/[^\wа-яА-ЯёЁ\- ]+/g, '').trim() || 'aurum-file'}.${purchase.format.toLowerCase()}`;
+      const filename = `${purchase.title.replace(/[^\wа-яА-ЯёЁ\- ]+/g, '').trim() || 'guide'}.pdf`;
       try {
         await withBridgeTimeout(bridge.send('VKWebAppDownloadFile', { url, filename }), 3000);
         notify('Загрузка файла началась.', 'success');
@@ -238,8 +366,16 @@ export default function App() {
 
   const handleShare = useCallback(async () => {
     const link = getAppLink(store?.appId || 0);
+    const before = loadBonusPoints();
     await shareLink(link);
-    notify('Ссылка на клуб готова к отправке.', 'success');
+    // Начисляем бонусные баллы за шаринг (локально, с синхронизацией в профиле через storage).
+    const after = addBonusPoints(50);
+    setBonusPoints(after);
+    if (after > before) {
+      notify('Ссылка отправлена. +50 бонусных баллов начислено!', 'success');
+    } else {
+      notify('Ссылка на магазин готова к отправке.', 'success');
+    }
   }, [notify, store]);
 
   const handleJoinGroup = useCallback(async () => {
@@ -256,7 +392,7 @@ export default function App() {
         // Разрешение на сообщения необязательно.
       });
       taptic('success');
-      notify('Вы вступили в клуб. Добро пожаловать!', 'success');
+      notify('Вы вступили в сообщество. Добро пожаловать!', 'success');
     } catch {
       notify('Не удалось вступить в сообщество. Попробуйте позже.', 'error');
     }
@@ -310,34 +446,69 @@ export default function App() {
     await loadAdminProducts();
   }, [loadAdminProducts, reload]);
 
+  const onToggleFavorite = useCallback((productId: string) => {
+    setFavorites((prev) => {
+      const next = toggleFavorite(prev, productId);
+      return next;
+    });
+    taptic('success');
+  }, []);
+
+  const onToggleCart = useCallback((productId: string) => {
+    setCart((prev) => {
+      const next = toggleCart(prev, productId);
+      return next;
+    });
+    taptic('success');
+  }, []);
+
+  const onClearCart = useCallback(() => {
+    clearCart();
+    setCart([]);
+  }, []);
+
+  const cartCount = cart.length;
+  const cartSum = useMemo(() => cartTotal(products, cart, activePromo?.discountPercent || 0), [products, cart, activePromo]);
+
   if (loading) {
     return (
-      <AppRoot className="app-root">
-        <div className="app-bg" aria-hidden="true" />
-        <div className="boot-screen">
-          <div className="boot-monogram">A</div>
-          <h1>AURUM</h1>
-          <p>PRIVATE DIGITAL CLUB</p>
-          <Spinner size="l" />
-        </div>
-      </AppRoot>
+      <ConfigProvider colorScheme={theme}>
+        <AppRoot className="app-root">
+          <div className="app-bg" aria-hidden="true" />
+          <div className="boot-screen">
+            <div className="boot-monogram">VK</div>
+            <h1>Digital Store</h1>
+            <p>Загружаем витрину…</p>
+            <Spinner size="l" />
+            <div className="boot-skeleton">
+              <div className="sk sk-banner" />
+              <div className="sk sk-row" />
+              <div className="sk sk-card" />
+              <div className="sk sk-card" />
+            </div>
+          </div>
+        </AppRoot>
+      </ConfigProvider>
     );
   }
 
+  // Этот экран показывается только при критической ошибке рендера (почти недостижим из-за fallback).
   if (!store) {
     return (
-      <AppRoot className="app-root">
-        <div className="app-bg" aria-hidden="true" />
-        <div className="boot-screen">
-          <div className="boot-monogram">A</div>
-          <h1>AURUM</h1>
-          <p>Не удалось открыть клуб</p>
-          <span className="boot-error">{fatalError || 'Проверьте соединение и попробуйте снова.'}</span>
-          <button type="button" className="gold-button" onClick={() => window.location.reload()}>
-            Повторить
-          </button>
-        </div>
-      </AppRoot>
+      <ConfigProvider colorScheme={theme}>
+        <AppRoot className="app-root">
+          <div className="app-bg" aria-hidden="true" />
+          <div className="boot-screen">
+            <div className="boot-monogram">VK</div>
+            <h1>Digital Store</h1>
+            <p>Не удалось открыть магазин</p>
+            <span className="boot-error">{fatalError || 'Проверьте соединение и попробуйте снова.'}</span>
+            <button type="button" className="gold-button" onClick={() => window.location.reload()}>
+              Повторить
+            </button>
+          </div>
+        </AppRoot>
+      </ConfigProvider>
     );
   }
 
@@ -351,141 +522,176 @@ export default function App() {
     );
 
   return (
-    <AppRoot className="app-root">
-      <div className="app-bg" aria-hidden="true" />
-      <div className="app-content">
-        {store.viewer.invalid && (
-          <div className="session-banner">
-            <Icon24InfoCircleOutline width={18} height={18} />
-            <span>Сессия ВКонтакте не подтверждена. Покупки и управление могут быть недоступны.</span>
-            <button type="button" onClick={() => window.location.reload()}>
-              Перезагрузить
-            </button>
-          </div>
-        )}
+    <ConfigProvider colorScheme={theme}>
+      <AppRoot className="app-root">
+        <div className="app-bg" aria-hidden="true" />
+        <div className="app-content">
+          {store.viewer.invalid && (
+            <div className="session-banner">
+              <Icon24InfoCircleOutline width={18} height={18} />
+              <span>Сессия ВКонтакте не подтверждена. Покупки и кабинет могут быть недоступны.</span>
+              <button type="button" onClick={() => window.location.reload()}>
+                Перезагрузить
+              </button>
+            </div>
+          )}
 
-        {tab === 'store' && (
-          <Storefront
-            user={user}
-            viewer={store.viewer}
-            mode={store.mode}
-            products={products}
-            reviews={store.reviews}
-            promos={store.promos}
-            activePromo={activePromo}
-            promoInput={promoInput}
-            category={category}
-            search={search}
-            referralCount={store.referralCount}
-            purchasesCount={paidPurchases.length}
-            onPromoInput={setPromoInput}
-            onApplyPromo={applyPromo}
-            onClearPromo={() => setActivePromoCode('')}
-            onCategory={setCategory}
-            onSearch={setSearch}
-            onOpenProduct={(product) => setSelectedProductId(product.id)}
-            onReceive={handleReceive}
-            onInvite={handleInvite}
-            onShare={handleShare}
-            onRefresh={refreshStore}
-          />
-        )}
+          {tab === 'store' && (
+            <Storefront
+              user={user}
+              viewer={store.viewer}
+              mode={store.mode}
+              products={products}
+              reviews={store.reviews}
+              promos={store.promos}
+              activePromo={activePromo}
+              promoInput={promoInput}
+              category={category}
+              search={search}
+              referralCount={store.referralCount}
+              purchasesCount={paidPurchases.length}
+              favorites={favorites}
+              cart={cart}
+              cartSum={cartSum}
+              bonusPoints={bonusPoints}
+              theme={theme}
+              onPromoInput={setPromoInput}
+              onApplyPromo={applyPromo}
+              onClearPromo={() => setActivePromoCode('')}
+              onCategory={setCategory}
+              onSearch={setSearch}
+              onOpenProduct={(product) => setSelectedProductId(product.id)}
+              onToggleFavorite={onToggleFavorite}
+              onToggleCart={onToggleCart}
+              onClearCart={onClearCart}
+              onInvite={handleInvite}
+              onShare={handleShare}
+              onRefresh={refreshStore}
+              onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+            />
+          )}
 
-        {tab === 'purchases' && (
-          <PurchasesPanel
-            purchases={store.purchases}
-            reviews={store.reviews}
-            mode={store.mode}
-            busyOrderId={busyOrderId}
-            onDownload={handleDownload}
-            onRefresh={refreshStore}
-            onReview={handleReview}
-          />
-        )}
+          {tab === 'favorites' && (
+            <FavoritesPanel
+              products={products.filter((p) => favorites.includes(p.id))}
+              favorites={favorites}
+              cart={cart}
+              onOpenProduct={(product) => setSelectedProductId(product.id)}
+              onToggleFavorite={onToggleFavorite}
+              onToggleCart={onToggleCart}
+            />
+          )}
 
-        {tab === 'admin' && store.viewer.isAdmin && store.admin && (
-          <AdminPanel
-            admin={store.admin}
-            products={adminProducts}
-            promos={store.promos}
-            reviews={store.reviews}
-            viewer={store.viewer}
-            mode={store.mode}
-            onAction={handleAdminAction}
-            onReload={refreshStore}
-            onNotify={notify}
-          />
-        )}
+          {tab === 'purchases' && (
+            <PurchasesPanel
+              purchases={store.purchases}
+              reviews={store.reviews}
+              mode={store.mode}
+              busyOrderId={busyOrderId}
+              onDownload={handleDownload}
+              onRefresh={refreshStore}
+              onReview={handleReview}
+            />
+          )}
 
-        {tab === 'help' && (
-          <HelpPanel
-            support={store.support}
-            viewer={store.viewer}
-            mode={store.mode}
-            appId={store.appId}
-            groupId={store.groupId}
-            onShare={handleShare}
-            onCopy={handleInvite}
-            onJoinGroup={handleJoinGroup}
-          />
-        )}
-      </div>
+          {tab === 'admin' && store.viewer.isAdmin && store.admin && (
+            <AdminPanel
+              admin={store.admin}
+              products={adminProducts.length ? adminProducts : products}
+              promos={store.promos}
+              reviews={store.reviews}
+              viewer={store.viewer}
+              mode={store.mode}
+              onAction={handleAdminAction}
+              onReload={refreshStore}
+              onNotify={notify}
+            />
+          )}
 
-      <Tabbar className="lux-tabbar">
-        <TabbarItem
-          selected={tab === 'store'}
-          onClick={() => setTab('store')}
-          label="Витрина"
-        >
-          <Icon28StorefrontOutline />
-        </TabbarItem>
-        <TabbarItem
-          selected={tab === 'purchases'}
-          onClick={() => setTab('purchases')}
-          label="Покупки"
-        >
-          <Icon28ShoppingCartOutline />
-        </TabbarItem>
-        {store.viewer.isAdmin && (
-          <TabbarItem
-            selected={tab === 'admin'}
-            onClick={() => setTab('admin')}
-            label="Управление"
-          >
-            <Icon28SettingsOutline />
+          {tab === 'help' && (
+            <HelpPanel
+              support={store.support}
+              viewer={store.viewer}
+              mode={store.mode}
+              appId={store.appId}
+              groupId={store.groupId}
+              onShare={handleShare}
+              onCopy={handleInvite}
+              onJoinGroup={handleJoinGroup}
+            />
+          )}
+        </div>
+
+        <Tabbar className="lux-tabbar">
+          <TabbarItem selected={tab === 'store'} onClick={() => setTab('store')} label="Витрина">
+            <Icon28StorefrontOutline />
           </TabbarItem>
+          <TabbarItem
+            selected={tab === 'favorites'}
+            onClick={() => setTab('favorites')}
+            label={favorites.length > 0 ? `Избранное (${favorites.length})` : 'Избранное'}
+          >
+            <Icon28BookmarkOutline />
+          </TabbarItem>
+          <TabbarItem
+            selected={tab === 'purchases'}
+            onClick={() => setTab('purchases')}
+            label={paidPurchases.length > 0 ? `Покупки (${paidPurchases.length})` : 'Покупки'}
+          >
+            <Icon28ShoppingCartOutline />
+          </TabbarItem>
+          {store.viewer.isAdmin && (
+            <TabbarItem selected={tab === 'admin'} onClick={() => setTab('admin')} label="Кабинет">
+              <Icon28SettingsOutline />
+            </TabbarItem>
+          )}
+          <TabbarItem selected={tab === 'help'} onClick={() => setTab('help')} label="Помощь">
+            <Icon28HelpCircleOutline />
+          </TabbarItem>
+        </Tabbar>
+
+        {selectedProduct && (
+          <ModalRoot activeModal="product" onClose={() => setSelectedProductId(null)}>
+            <ProductModal
+              id="product"
+              product={selectedProduct}
+              reviews={store.reviews.filter((review) => review.productId === selectedProduct.id)}
+              isFavorite={favorites.includes(selectedProduct.id)}
+              inCart={cart.includes(selectedProduct.id)}
+              onClose={() => setSelectedProductId(null)}
+              onReceive={handleReceive}
+              onFreePreview={handleFreePreview}
+              onToggleFavorite={onToggleFavorite}
+              onToggleCart={onToggleCart}
+            />
+          </ModalRoot>
         )}
-        <TabbarItem
-          selected={tab === 'help'}
-          onClick={() => setTab('help')}
-          label="Помощь"
-        >
-          <Icon28HelpCircleOutline />
-        </TabbarItem>
-      </Tabbar>
 
-      {selectedProduct && (
-        <ModalRoot activeModal="product" onClose={() => setSelectedProductId(null)}>
-          <ProductModal
-            product={selectedProduct}
-            reviews={store.reviews.filter((review) => review.productId === selectedProduct.id)}
-            onClose={() => setSelectedProductId(null)}
-            onReceive={handleReceive}
-          />
-        </ModalRoot>
-      )}
+        {toast && (
+          <Snackbar
+            key={toast.id}
+            className={`lux-snackbar lux-snackbar--${toast.kind}`}
+            before={toastIcon}
+            duration={4200}
+            onClosed={() => setToast(null)}
+          >
+            {toast.message}
+          </Snackbar>
+        )}
 
-      {toast && (
-        <Snackbar
-          key={toast.id}
-          className={`lux-snackbar lux-snackbar--${toast.kind}`}
-          before={toastIcon}
-          duration={4200}
-          onClosed={() => setToast(null)}
-        >
-          {toast.message}
-        </Snackbar>
-      )}
-    </AppRoot>
+        {/* Плавающая корзина */}
+        {cartCount > 0 && tab === 'store' && (
+          <button className="floating-cart" type="button" onClick={() => {
+            const first = products.find((p) => cart.includes(p.id));
+            if (first) setSelectedProductId(first.id);
+            notify(`В корзине ${cartCount} товар(ов) на ${cartSum.toLocaleString('ru-RU')} ₽. Откройте товар для покупки.`, 'info');
+          }}>
+            <Icon28ShoppingCartOutline width={20} height={20} />
+            <span>Корзина · {cartCount}</span>
+            <strong>{cartSum.toLocaleString('ru-RU')} ₽</strong>
+          </button>
+        )}
+      </AppRoot>
+    </ConfigProvider>
   );
 }

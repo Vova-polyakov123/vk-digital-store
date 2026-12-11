@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1200" viewBox="0 0 900 1200">
+  <rect width="900" height="1200" fill="#f8f5ef"/>
+  <rect x="40" y="40" width="820" height="1120" rx="18" fill="none" stroke="#d8c9a8"/>
+  <rect x="0" y="0" width="900" height="160" fill="#3a2a52"/>
+  <text x="70" y="95" font-family="Arial, sans-serif" font-size="44" font-weight="700" fill="#f5f1e8">Практические шаги</text>
+  <text x="70" y="240" font-family="Arial, sans-serif" font-size="28" fill="#8a6528">VK DIGITAL STORE</text>
+  <rect x="70" y="320" width="740" height="16" rx="8" fill="#ddd4c3"/>
+  <rect x="70" y="398" width="660" height="16" rx="8" fill="#ddd4c3"/>
+  <rect x="70" y="476" width="580" height="16" rx="8" fill="#ddd4c3"/>
+  <rect x="70" y="554" width="740" height="16" rx="8" fill="#ddd4c3"/>
+  <rect x="70" y="632" width="660" height="16" rx="8" fill="#ddd4c3"/>
+  <rect x="70" y="710" width="580" height="16" rx="8" fill="#ddd4c3"/>
+  <rect x="70" y="788" width="740" height="16" rx="8" fill="#ddd4c3"/>
+  <rect x="70" y="866" width="660" height="16" rx="8" fill="#ddd4c3"/>
+  <rect x="70" y="944" width="580" height="16" rx="8" fill="#ddd4c3"/>
+  <rect x="70" y="1020" width="760" height="110" rx="16" fill="#fbf1da" stroke="#ecdcb8"/>
+  <text x="100" y="1070" font-family="Arial, sans-serif" font-size="28" fill="#8a6528">Чек-лист: применяйте сразу</text>
+  <text x="100" y="1108" font-family="Arial, sans-serif" font-size="22" fill="#5f6778">Практика + структура + результат</text>
+</svg>
