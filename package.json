@@ -20,7 +20,8 @@
     "@vkontakte/vkui": "^8.5.3",
     "express": "^5.3.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "redis": "^6.4.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
