@@ -6,51 +6,39 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
-  pages: write
-  id-token: write
+  contents: write
 
 concurrency:
   group: pages
   cancel-in-progress: true
 
 jobs:
-  build:
+  build-and-deploy:
     runs-on: ubuntu-latest
     steps:
-      - name: Получить исходники
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Настроить Node.js
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: npm
 
-      - name: Установить зависимости
+      - name: Install dependencies
         run: npm ci
 
-      - name: Собрать приложение
+      - name: Build
         env:
+          # Для GitHub Pages проект отдаётся из /vk-digital-store/
+          VITE_BASE: /vk-digital-store/
           VITE_SUPABASE_URL: https://tydcnaaaxuopqekcryrh.supabase.co
           VITE_SUPABASE_ANON_KEY: sb_publishable_ip78Do4dck-VFqX2ZCS3lA_nhmU6tjp
         run: npm run build
 
-      - name: Настроить Pages
-        uses: actions/configure-pages@v5
-
-      - name: Загрузить собранную папку
-        uses: actions/upload-pages-artifact@v3
+      - name: Deploy to GitHub Pages
+        uses: JamesIves/github-pages-deploy-action@v4
         with:
-          path: ./dist
-
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
-    needs: build
-    steps:
-      - name: Опубликовать Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+          branch: gh-pages
+          folder: dist
+          clean: true
