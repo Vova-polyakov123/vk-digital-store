@@ -191,6 +191,8 @@ export default function App() {
   const [favorites, setFavorites] = useState<string[]>(() => loadFavorites());
   const [cart, setCart] = useState<string[]>(() => loadCart());
   const [bonusPoints, setBonusPoints] = useState<number>(() => loadBonusPoints());
+  const [ownerLoginOpen, setOwnerLoginOpen] = useState(false);
+  const [ownerLoginValue, setOwnerLoginValue] = useState('');
   const [theme, setTheme] = useState<ThemeMode>(() => {
     const saved = loadTheme();
     if (saved) return saved;
@@ -413,23 +415,27 @@ export default function App() {
   }, [notify, store]);
 
   const handleOwnerAccess = useCallback(() => {
-    const raw = window.prompt('Введите VK ID владельца:');
-    if (!raw) return;
-    const id = Number(raw.trim());
+    setOwnerLoginValue('');
+    setOwnerLoginOpen(true);
+  }, []);
+
+  const submitOwnerAccess = useCallback(() => {
+    const id = Number(ownerLoginValue.trim());
     if (!Number.isFinite(id) || id <= 0) {
       notify('Некорректный ID.', 'error');
       return;
     }
     if (!isOwnerId(id)) {
-      notify('Этот ID не найден в списке владельцев.', 'error');
+      notify('Этот ID не входит в список владельцев.', 'error');
       return;
     }
     setDemoUserId(id);
     setUser((prev) => ({ ...prev, id, name: prev.name === 'Гость' ? 'Владелец' : prev.name }));
     setStore((prev) => (prev ? applyOwnerAccess(prev, id) : makeFallbackStore(id)));
+    setOwnerLoginOpen(false);
     setTab('admin');
     notify('Доступ владельца открыт.', 'success');
-  }, [notify]);
+  }, [notify, ownerLoginValue]);
 
   const handleJoinGroup = useCallback(async () => {
     if (!store?.groupId) {
@@ -721,6 +727,28 @@ export default function App() {
               onToggleCart={onToggleCart}
             />
           </ModalRoot>
+        )}
+
+        {ownerLoginOpen && (
+          <div className="lux-modal-overlay" role="dialog" aria-modal="true">
+            <div className="glass help-card" style={{ maxWidth: 420, margin: '10vh auto', padding: 20 }}>
+              <h3 style={{ marginTop: 0 }}>Вход для владельца</h3>
+              <p className="muted">Введите VK ID владельца, чтобы открыть кабинет и управление товарами.</p>
+              <input
+                className="input"
+                type="text"
+                inputMode="numeric"
+                placeholder="Например: 265845175"
+                value={ownerLoginValue}
+                onChange={(e) => setOwnerLoginValue(e.target.value)}
+              />
+              <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+                <button className="btn btn-primary" type="button" onClick={submitOwnerAccess}>Войти</button>
+                <button className="btn btn-secondary" type="button" onClick={() => setOwnerLoginOpen(false)}>Отмена</button>
+              </div>
+              <p className="muted" style={{ marginTop: 10, fontSize: 12 }}>Доступные ID владельцев: 265845175, 324093528, 749317070</p>
+            </div>
+          </div>
         )}
 
         {toast && (
