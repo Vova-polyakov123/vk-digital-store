@@ -694,11 +694,13 @@ export default function App() {
           >
             <Icon28ShoppingCartOutline />
           </TabbarItem>
-          {store.viewer.isAdmin && (
-            <TabbarItem selected={tab === 'admin'} onClick={() => setTab('admin')} label="Кабинет">
-              <Icon28SettingsOutline />
-            </TabbarItem>
-          )}
+          <TabbarItem
+            selected={tab === 'admin'}
+            onClick={() => (store.viewer.isAdmin ? setTab('admin') : handleOwnerAccess())}
+            label="Кабинет владельца"
+          >
+            <Icon28SettingsOutline />
+          </TabbarItem>
           <TabbarItem selected={tab === 'help'} onClick={() => setTab('help')} label="Помощь">
             <Icon28HelpCircleOutline />
           </TabbarItem>
