@@ -1,8 +1,8 @@
 import crypto from 'node:crypto';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { mutateDb } from './_lib/db';
-import { HttpError, methodNotAllowed, noStore, readBody, sendError } from './_lib/http';
-import { isDemoPay, resolveViewer } from './_lib/vk';
+import { mutateDb } from './_lib/db.js';
+import { HttpError, methodNotAllowed, noStore, readBody, sendError } from './_lib/http.js';
+import { isDemoPay, resolveViewer } from './_lib/vk.js';
 
 function text(value: unknown, max: number): string {
   return (typeof value === 'string' ? value : '')

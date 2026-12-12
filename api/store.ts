@@ -1,8 +1,8 @@
 ﻿import crypto from 'node:crypto';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { getDb, getStorageMode, isPersistentStorage, mutateDb } from './_lib/db';
-import { HttpError, methodNotAllowed, noStore, readBody, sendError } from './_lib/http';
-import { getAppId, getGroupId, getSupportConfig, resolveViewer } from './_lib/vk';
+import { getDb, getStorageMode, isPersistentStorage, mutateDb } from './_lib/db.js';
+import { HttpError, methodNotAllowed, noStore, readBody, sendError } from './_lib/http.js';
+import { getAppId, getGroupId, getSupportConfig, resolveViewer } from './_lib/vk.js';
 import type {
   AdminData,
   AdminOrder,
@@ -15,8 +15,8 @@ import type {
   StoreDb,
   StorePayload,
   Viewer,
-} from './_lib/types';
-import { CATEGORIES, type Category } from './_lib/types';
+} from './_lib/types.js';
+import { CATEGORIES, type Category } from './_lib/types.js';
 
 const MAX_ADMIN_ORDERS = 100;
 

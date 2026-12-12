@@ -1,6 +1,6 @@
 ﻿import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { getDb } from './_lib/db';
-import { HttpError, methodNotAllowed, noStore, sendError } from './_lib/http';
+import { getDb } from './_lib/db.js';
+import { HttpError, methodNotAllowed, noStore, sendError } from './_lib/http.js';
 
 function safeFileUrl(value: string): string | null {
   const url = value.trim();

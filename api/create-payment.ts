@@ -1,7 +1,7 @@
 ﻿import crypto from 'node:crypto';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { mutateDb } from './_lib/db';
-import { HttpError, methodNotAllowed, noStore, readBody, sendError } from './_lib/http';
+import { mutateDb } from './_lib/db.js';
+import { HttpError, methodNotAllowed, noStore, readBody, sendError } from './_lib/http.js';
 import {
   createAppSign,
   createMerchantData,
@@ -12,8 +12,8 @@ import {
   isDemoPay,
   paymentDescription,
   resolveViewer,
-} from './_lib/vk';
-import type { Promo, Purchase } from './_lib/types';
+} from './_lib/vk.js';
+import type { Promo, Purchase } from './_lib/types.js';
 
 const PENDING_TTL_MS = 24 * 60 * 60 * 1000;
 

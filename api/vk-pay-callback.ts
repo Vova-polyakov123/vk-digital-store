@@ -1,14 +1,14 @@
 ﻿import crypto from 'node:crypto';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { mutateDb } from './_lib/db';
-import { HttpError, methodNotAllowed, noStore, readBody, sendError } from './_lib/http';
+import { mutateDb } from './_lib/db.js';
+import { HttpError, methodNotAllowed, noStore, readBody, sendError } from './_lib/http.js';
 import {
   decodeBase64Json,
   getPayClientId,
   isDemoPay,
   getPayPublicKey,
   verifyPayNotification,
-} from './_lib/vk';
+} from './_lib/vk.js';
 
 interface PayBody {
   transaction_id?: string | number;

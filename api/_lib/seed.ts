@@ -1,4 +1,4 @@
-import type { Promo, StoreDb } from './types';
+import type { Promo, StoreDb } from './types.js';
 
 const now = Date.now();
 

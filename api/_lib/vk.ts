@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import type { VercelRequest } from '@vercel/node';
-import type { SupportConfig, Viewer } from './types';
+import type { SupportConfig, Viewer } from './types.js';
 
 export type HashAlgorithm = 'sha1' | 'sha256';
 

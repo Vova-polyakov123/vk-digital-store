@@ -2,9 +2,9 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { HttpError } from './http';
-import { createInitialDb, DEFAULT_PROMOS } from './seed';
-import type { Category, Product, Purchase, Review, StoreDb, StorageMode } from './types';
+import { HttpError } from './http.js';
+import { createInitialDb, DEFAULT_PROMOS } from './seed.js';
+import type { Category, Product, Purchase, Review, StoreDb, StorageMode } from './types.js';
 
 const KV_KEY = 'vk-digital-store:db';
 const LOCK_KEY = 'vk-digital-store:lock';
