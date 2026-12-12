@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createClient } from 'redis';
 import { HttpError } from './http';
 import { createInitialDb, DEFAULT_PROMOS } from './seed';
 import type { Category, Product, Purchase, Review, StoreDb, StorageMode } from './types';
@@ -18,7 +19,27 @@ const kvUrl = String(
 const kvToken = String(
   process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || '',
 ).trim();
+const redisUrl = String(process.env.REDIS_URL || process.env.KV_URL || '').trim();
 const isVercel = Boolean(process.env.VERCEL);
+
+type RedisClient = ReturnType<typeof createClient>;
+let redisClient: RedisClient | null = null;
+let redisConnecting: Promise<RedisClient> | null = null;
+
+async function getRedisClient(): Promise<RedisClient> {
+  if (redisClient?.isOpen) return redisClient;
+  if (redisConnecting) return redisConnecting;
+  redisConnecting = (async () => {
+    const client = createClient({ url: redisUrl });
+    client.on('error', (err) => console.error('[store] redis error', err?.message || err));
+    await client.connect();
+    redisClient = client;
+    return client;
+  })().finally(() => {
+    redisConnecting = null;
+  });
+  return redisConnecting;
+}
 
 let cache: StoreDb | null = null;
 let loading: Promise<StoreDb> | null = null;
@@ -41,6 +62,10 @@ return 0
 `;
 
 function kvAvailable(): boolean {
+  return Boolean((kvUrl && kvToken) || redisUrl);
+}
+
+function kvRestAvailable(): boolean {
   return Boolean(kvUrl && kvToken);
 }
 
@@ -209,64 +234,84 @@ function mergeSeeds(db: StoreDb): boolean {
 }
 
 async function kvEval(script: string, keys: string[], args: string[]): Promise<any> {
-  const response = await fetch(`${kvUrl}/eval`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${kvToken}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(['EVAL', script, String(keys.length), ...keys, ...args]),
-    cache: 'no-store',
-  });
-  if (!response.ok) {
-    throw new HttpError(503, 'Хранилище магазина недоступно. Попробуйте позже.');
+  if (kvRestAvailable()) {
+    const response = await fetch(`${kvUrl}/eval`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${kvToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(['EVAL', script, String(keys.length), ...keys, ...args]),
+      cache: 'no-store',
+    });
+    if (!response.ok) {
+      throw new HttpError(503, 'Хранилище недоступно. Попробуйте позже.');
+    }
+    const payload: any = await response.json();
+    if (payload?.error) {
+      throw new HttpError(503, 'Хранилище недоступно. Попробуйте позже.');
+    }
+    return payload?.result;
   }
-  const payload: any = await response.json();
-  if (payload?.error) {
-    throw new HttpError(503, 'Хранилище магазина недоступно. Попробуйте позже.');
-  }
-  return payload?.result;
+  const client = await getRedisClient();
+  return client.eval(script, { keys, arguments: args });
 }
 
 async function kvGet(): Promise<any | null> {
-  const response = await fetch(`${kvUrl}/get/${encodeURIComponent(KV_KEY)}`, {
-    headers: { Authorization: `Bearer ${kvToken}` },
-    cache: 'no-store',
-  });
-  if (!response.ok) {
-    throw new HttpError(503, 'Хранилище магазина недоступно. Попробуйте позже.');
+  if (kvRestAvailable()) {
+    const response = await fetch(`${kvUrl}/get/${encodeURIComponent(KV_KEY)}`, {
+      headers: { Authorization: `Bearer ${kvToken}` },
+      cache: 'no-store',
+    });
+    if (!response.ok) {
+      throw new HttpError(503, 'Хранилище недоступно. Попробуйте позже.');
+    }
+    const payload: any = await response.json();
+    if (payload?.error) {
+      throw new HttpError(503, 'Хранилище недоступно. Попробуйте позже.');
+    }
+    if (payload?.result === null || payload?.result === undefined) return null;
+    if (typeof payload.result !== 'string') {
+      throw new HttpError(503, 'Ошибка формата данных в хранилище.');
+    }
+    try {
+      return JSON.parse(payload.result);
+    } catch {
+      throw new HttpError(503, 'Данные хранилища повреждены. Обратитесь к владельцу.');
+    }
   }
-  const payload: any = await response.json();
-  if (payload?.error) {
-    throw new HttpError(503, 'Хранилище магазина недоступно. Попробуйте позже.');
-  }
-  if (payload?.result === null || payload?.result === undefined) return null;
-  if (typeof payload.result !== 'string') {
-    throw new HttpError(503, 'Хранилище вернуло данные в неверном формате.');
-  }
+  const client = await getRedisClient();
+  const raw = await client.get(KV_KEY);
+  if (raw === null || raw === undefined) return null;
+  if (typeof raw !== 'string') throw new HttpError(503, 'Ошибка формата данных в хранилище.');
   try {
-    return JSON.parse(payload.result);
+    return JSON.parse(raw);
   } catch {
-    throw new HttpError(503, 'Данные магазина повреждены. Обратитесь в поддержку.');
+    throw new HttpError(503, 'Данные хранилища повреждены. Обратитесь к владельцу.');
   }
 }
 
 async function kvSet(db: StoreDb): Promise<void> {
-  const response = await fetch(`${kvUrl}/set/${encodeURIComponent(KV_KEY)}`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${kvToken}`,
-      'Content-Type': 'text/plain;charset=UTF-8',
-    },
-    body: JSON.stringify(db),
-  });
-  if (!response.ok) {
-    throw new HttpError(503, 'Не удалось сохранить данные. Попробуйте ещё раз.');
+  if (kvRestAvailable()) {
+    const response = await fetch(`${kvUrl}/set/${encodeURIComponent(KV_KEY)}`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${kvToken}`,
+        'Content-Type': 'text/plain;charset=UTF-8',
+      },
+      body: JSON.stringify(db),
+    });
+    if (!response.ok) {
+      throw new HttpError(503, 'Не удалось сохранить данные. Попробуйте позже.');
+    }
+    const payload: any = await response.json().catch(() => null);
+    if (payload?.error) {
+      throw new HttpError(503, 'Не удалось сохранить данные. Попробуйте позже.');
+    }
+    return;
   }
-  const payload: any = await response.json().catch(() => null);
-  if (payload?.error) {
-    throw new HttpError(503, 'Не удалось сохранить данные. Попробуйте ещё раз.');
-  }
+  const client = await getRedisClient();
+  await client.set(KV_KEY, JSON.stringify(db));
 }
 
 function fileGet(): any | null {
