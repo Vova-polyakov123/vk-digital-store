@@ -1,165 +1,388 @@
-﻿import { useEffect, useState } from 'react';
-import bridge from '@vkontakte/vk-bridge';
-import { AppRoot, SplitLayout, SplitCol, View, Panel, PanelHeader, Group, Header, CardGrid, Card, Div, Button, Tabbar, TabbarItem, Search, Tabs, TabsItem, SimpleCell, Title, Text, Caption, FormItem, Input, Textarea, Snackbar, Avatar } from '@vkontakte/vkui';
-import { Icon28StorefrontOutline, Icon28ShoppingCartOutline, Icon28SettingsOutline, Icon28HelpCircleOutline, Icon24DownloadOutline, Icon24CrownOutline, Icon24LockOpenOutline, Icon24DeleteOutline, Icon24CopyOutline } from '@vkontakte/icons';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ModalCard, ModalRoot, Snackbar } from '@vkontakte/vkui';
+import { AlertCircle, CheckCircle2, Info } from 'lucide-react';
+import type { MaterialsData, Notice, NoticeKind, Product, Purchase, TabId, VKUser } from './types';
+import { PRODUCTS } from './data/products';
+import { supabase } from './lib/supabase';
+import { mapProductRow, type ProductRow } from './lib/products';
+import { downloadMaterials, fetchVKUser, getLaunchUserId, shareApp } from './lib/vk';
+import {
+  isAdminDemoEnabled,
+  mergePurchases,
+  readPurchases,
+  setAdminDemoEnabled,
+  writePurchases,
+} from './lib/purchases';
+import { TopBar } from './components/TopBar';
+import { Hero } from './components/Hero';
+import { Storefront } from './components/Storefront';
+import { PurchasesTab } from './components/PurchasesTab';
+import { HelpTab } from './components/HelpTab';
+import { AdminPanel } from './components/AdminPanel';
+import { TabbarNav } from './components/TabbarNav';
+import { ProductDetails } from './components/ProductDetails';
+import { MaterialsView } from './components/MaterialsView';
 
-interface Product { id: string; title: string; category: string; description: string; coverUrl: string; format: string; price: number; fileUrl: string; }
-interface Promo { code: string; discountPercent: number; }
-interface Purchase { orderId: string; userId: number; product: Product; paidAmount: number; date: string; token: string; }
-interface Review { id: string; productId: string; userName: string; text: string; date: string; }
+interface ModalState {
+  type: 'product' | 'materials';
+  productId: string;
+}
 
-const goldBtn = { background: 'linear-gradient(135deg, #F5E6AD 0%, #D4AF37 50%, #9E7314 100%)', color: '#0B0D12', fontWeight: 700, border: 'none', boxShadow: '0 4px 20px rgba(212, 175, 55, 0.35)' };
-const luxCard = { background: 'linear-gradient(145deg, rgba(26, 30, 41, 0.95) 0%, rgba(13, 16, 23, 0.98) 100%)', border: '1px solid rgba(212, 175, 55, 0.35)', borderRadius: 16, boxShadow: '0 10px 30px rgba(0, 0, 0, 0.6)' };
+interface PurchaseRow {
+  product_id: string;
+  product_title: string;
+  amount: number | string | null;
+  created_at: string;
+}
+
+const GUEST: VKUser = { id: 0, firstName: 'Гость', lastName: '', photo: '' };
+
+const noticeIcon = (kind: NoticeKind) => {
+  if (kind === 'success') return <CheckCircle2 size={20} color="var(--vkui--color_icon_positive)" />;
+  if (kind === 'error') return <AlertCircle size={20} color="var(--vkui--color_icon_negative)" />;
+  return <Info size={20} color="var(--vkui--color_icon_accent)" />;
+};
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<'store' | 'purchases' | 'admin' | 'help'>('store');
-  const [db, setDb] = useState<{ products: Product[]; promos: Promo[]; purchases: Purchase[]; reviews: Review[]; referrals: Record<string, number> }>(() => JSON.parse(localStorage.getItem('vk_club_cache') || 'null') || { products: [], promos: [], purchases: [], reviews: [], referrals: {} });
-  const [category, setCategory] = useState('Все');
-  const [search, setSearch] = useState('');
-  const [promoInput, setPromoInput] = useState('');
-  const [activePromo, setActivePromo] = useState<Promo | null>(null);
-  const [user, setUser] = useState<{ id: number; name: string; photo: string }>({ id: 0, name: 'VIP Гость', photo: '' });
-  const [snackbar, setSnackbar] = useState<string | null>(null);
-  const [newTitle, setNewTitle] = useState('');
-  const [newCat, setNewCat] = useState('Гайды');
-  const [newDesc, setNewDesc] = useState('');
-  const [newCover, setNewCover] = useState('');
-  const [newFormat, setNewFormat] = useState('PDF');
-  const [newPrice, setNewPrice] = useState('990');
-  const [newUrl, setNewUrl] = useState('');
-  const [promoCode, setPromoCode] = useState('');
-  const [promoPercent, setPromoPercent] = useState('20');
-  const [reviewText, setReviewText] = useState<Record<string, string>>({});
-  const syncDb = async (action?: string, payload?: any) => {
+  const [tab, setTab] = useState<TabId>('store');
+  const [user, setUser] = useState<VKUser | null>(null);
+  const [profileLoading, setProfileLoading] = useState(true);
+  const [products, setProducts] = useState<Product[]>(PRODUCTS);
+  const [source, setSource] = useState<'offline' | 'supabase'>('offline');
+  const [purchases, setPurchases] = useState<Purchase[]>([]);
+  const [modal, setModal] = useState<ModalState | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [buying, setBuying] = useState(false);
+  const [adminDemo, setAdminDemo] = useState(isAdminDemoEnabled);
+
+  const notify = useCallback((text: string, kind: NoticeKind = 'info') => {
+    setNotice({ id: Date.now(), kind, text });
+  }, []);
+
+  const reloadProducts = useCallback(async () => {
+    if (!supabase) {
+      setProducts(PRODUCTS);
+      setSource('offline');
+      return;
+    }
+
     try {
-      const r = await fetch('/api/store', action ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, payload }) } : undefined);
-      const data = await r.json();
-      if (data && Array.isArray(data.products)) { setDb(data); localStorage.setItem('vk_club_cache', JSON.stringify(data)); }
-    } catch {}
-  };
-  useEffect(() => { syncDb(); bridge.send('VKWebAppGetUserInfo').then(u => setUser({ id: u.id, name: `${u.first_name} ${u.last_name}`, photo: u.photo_100 })).catch(() => {}); }, []);
-  const applyPromo = () => {
-    const found = db.promos.find(p => p.code.toUpperCase() === promoInput.trim().toUpperCase());
-    if (found) { setActivePromo(found); setSnackbar(`Промокод ${found.code} активирован (-${found.discountPercent}%)`); } else setSnackbar('Промокод не найден');
-  };
-  const getFinalPrice = (price: number) => activePromo ? Math.max(1, Math.round(price * (1 - activePromo.discountPercent / 100))) : price;
-  const handleBuy = async (product: Product) => {
-    const finalAmount = getFinalPrice(product.price);
-    const refMatch = window.location.hash.match(/ref=(\d+)/);
-    const refId = refMatch ? Number(refMatch[1]) : 0;
-    try {
-      const resp = await fetch('/api/create-payment', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ productId: product.id, title: product.title, amount: finalAmount, vkUserId: user.id }) });
-      const payData = await resp.json();
-      if (payData.mode === 'live') {
-        const result: any = await (bridge.send as any)('VKWebAppOpenPayForm', { app_id: Number(import.meta.env.VITE_VK_APP_ID || 0), action: 'pay-to-service', params: { amount: payData.amount, description: payData.description, data: payData.data, merchant_id: payData.merchant_id, sign: payData.sign, version: 2 } });
-        if (!result?.status) return;
+      const { data, error } = await supabase
+        .from('products')
+        .select('*')
+        .order('sort_order', { ascending: true });
+
+      if (error) throw error;
+
+      const rows = (data ?? []) as unknown as ProductRow[];
+
+      if (rows.length > 0) {
+        setProducts(rows.map(mapProductRow));
+        setSource('supabase');
+      } else {
+        setProducts(PRODUCTS);
+        setSource('offline');
       }
-      await syncDb('add_purchase', { orderId: payData.orderId || `ord_${Date.now()}`, userId: user.id, product, paidAmount: finalAmount, date: new Date().toLocaleDateString('ru-RU'), token: `tok_${Date.now()}`, refId });
-      const groupId = Number(import.meta.env.VITE_VK_GROUP_ID || 0);
-      if (groupId) bridge.send('VKWebAppAllowMessagesFromGroup', { group_id: groupId }).catch(() => {});
-      setSnackbar(`Оплачено! «${product.title}» в вашем сейфе`); setActiveTab('purchases');
-    } catch { setSnackbar('Оплата отменена'); }
+    } catch {
+      setProducts(PRODUCTS);
+      setSource('offline');
+    }
+  }, []);
+
+  useEffect(() => {
+    void reloadProducts();
+  }, [reloadProducts]);
+
+  useEffect(() => {
+    let alive = true;
+
+    void fetchVKUser().then((info) => {
+      if (!alive) return;
+      const launchId = getLaunchUserId();
+      setUser(info ?? { ...GUEST, id: launchId });
+      setProfileLoading(false);
+    });
+
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!user) return;
+
+    let alive = true;
+    const local = readPurchases(user.id);
+    setPurchases(local);
+
+    if (!supabase || user.id <= 0) {
+      return () => {
+        alive = false;
+      };
+    }
+
+    void (async () => {
+      const { data, error } = await supabase!
+        .from('purchases')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: false });
+
+      if (!alive || error) return;
+
+      const remote = ((data ?? []) as PurchaseRow[]).map((row) => ({
+        productId: row.product_id,
+        title: row.product_title,
+        price: Number(row.amount ?? 0) || 0,
+        purchasedAt: row.created_at,
+      }));
+
+      setPurchases((current) => {
+        const merged = mergePurchases(current, remote);
+        writePurchases(user.id, merged);
+        return merged;
+      });
+    })();
+
+    return () => {
+      alive = false;
+    };
+  }, [user]);
+
+  const adminVkId = import.meta.env.VITE_ADMIN_VK_ID ?? '';
+  const adminById = Boolean(user) && adminVkId.trim() !== '' && String(user?.id) === adminVkId.trim();
+  const isAdmin = adminDemo || adminById;
+
+  const purchasedIds = useMemo(() => purchases.map((purchase) => purchase.productId), [purchases]);
+
+  const featured = useMemo(
+    () => products.find((product) => product.badge === 'ХИТ') ?? products[0],
+    [products],
+  );
+
+  const activeProduct = useMemo(
+    () => (modal ? products.find((product) => product.id === modal.productId) ?? null : null),
+    [modal, products],
+  );
+
+  const materialsData = useMemo<MaterialsData | null>(() => {
+    if (!modal || modal.type !== 'materials') return null;
+
+    const product = products.find((item) => item.id === modal.productId);
+    const purchase = purchases.find((item) => item.productId === modal.productId);
+
+    if (!product && !purchase) return null;
+
+    return {
+      title: product?.title ?? purchase?.title ?? 'Материалы',
+      subtitle: product?.subtitle,
+      contents: product?.contents ?? [],
+      fileUrl: product?.fileUrl ?? purchase?.fileUrl,
+    };
+  }, [modal, products, purchases]);
+
+  const closeModal = () => setModal(null);
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    const frame = window.requestAnimationFrame(() => window.scrollTo(0, 0));
+    return () => window.cancelAnimationFrame(frame);
+  }, [tab]);
+
+  const goToCatalog = () => {
+    setTab('store');
+    window.setTimeout(() => {
+      document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
   };
-  const myPurchases = db.purchases.filter(p => p.userId === user.id || user.id === 0);
-  const myRefs = db.referrals[String(user.id)] || 0;
-  const filtered = db.products.filter(p => (category === 'Все' || p.category === category) && p.title.toLowerCase().includes(search.toLowerCase()));
-  const totalRevenue = db.purchases.reduce((sum, p) => sum + (p.paidAmount || p.product.price), 0);
-  const adminEnvId = Number(import.meta.env.VITE_ADMIN_VK_ID || 0);
-  const isAdmin = !adminEnvId || user.id === adminEnvId || user.id === 0;
+
+  const handleShare = async () => {
+    try {
+      const result = await shareApp();
+      notify(result === 'copied' ? 'Ссылка на приложение скопирована' : 'Спасибо, что делитесь приложением!', 'success');
+    } catch {
+      notify('Не удалось поделиться. Попробуйте ещё раз.', 'error');
+    }
+  };
+
+  const handleToggleAdminDemo = () => {
+    const next = !adminDemo;
+    setAdminDemo(next);
+    setAdminDemoEnabled(next);
+
+    if (!next && tab === 'admin') setTab('store');
+
+    notify(
+      next ? 'Демо-режим администратора включён' : 'Демо-режим администратора выключен',
+      'info',
+    );
+  };
+
+  const handleBuy = async (product: Product) => {
+    if (buying) return;
+
+    if (purchases.some((purchase) => purchase.productId === product.id)) {
+      setModal({ type: 'materials', productId: product.id });
+      return;
+    }
+
+    setBuying(true);
+
+    const purchase: Purchase = {
+      productId: product.id,
+      title: product.title,
+      price: product.price,
+      purchasedAt: new Date().toISOString(),
+      fileUrl: product.fileUrl,
+    };
+
+    const next = mergePurchases(purchases, [purchase]);
+    setPurchases(next);
+    writePurchases(user?.id ?? 0, next);
+
+    let syncFailed = false;
+
+    if (supabase && user && user.id > 0) {
+      const { error } = await supabase.from('purchases').insert({
+        user_id: user.id,
+        product_id: product.id,
+        product_title: product.title,
+        amount: product.price,
+        status: 'paid',
+      });
+
+      if (error && error.code !== '23505') syncFailed = true;
+    }
+
+    setBuying(false);
+    setModal({ type: 'materials', productId: product.id });
+
+    notify(
+      syncFailed
+        ? 'Покупка сохранена на устройстве. Синхронизация с Supabase недоступна.'
+        : 'Покупка оформлена — доступ к материалам открыт!',
+      syncFailed ? 'info' : 'success',
+    );
+  };
+
+  const openMaterialsFromProduct = (product: Product) => {
+    setModal({ type: 'materials', productId: product.id });
+  };
+
   return (
-    <AppRoot style={{ background: '#0B0D12', color: '#F4F1EA', minHeight: '100vh' }}>
-      <SplitLayout><SplitCol><View activePanel={activeTab}>
-        <Panel id="store" style={{ background: '#0B0D12' }}>
-          <PanelHeader>PRIVATE DIGITAL CLUB</PanelHeader>
-          <Div><div style={{ ...luxCard, padding: 18 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <Avatar size={48} src={user.photo} style={{ border: '2px solid #D4AF37' }} />
-                <div><div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#D4AF37', fontSize: 11, fontWeight: 700 }}><Icon24CrownOutline width={16} height={16} /> PRIVATE ACCESS</div><Title level="3" style={{ color: '#FFF', marginTop: 2 }}>{user.name}</Title></div>
-              </div>
-              <div style={{ textAlign: 'right' }}><Caption style={{ color: '#9CA3AF' }}>В СЕЙФЕ</Caption><Title level="3" style={{ color: '#D4AF37' }}>{myPurchases.length} шт.</Title></div>
-            </div>
-            <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid rgba(255,255,255,0.08)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <Caption style={{ color: '#9CA3AF' }}>Приглашено друзей: <b style={{ color: '#D4AF37' }}>{myRefs}</b></Caption>
-              <Button size="s" mode="secondary" before={<Icon24CopyOutline />} onClick={() => { navigator.clipboard?.writeText(`https://vk.com{import.meta.env.VITE_VK_APP_ID || ''}#ref=${user.id}`); setSnackbar('Ссылка скопирована!'); }}>Пригласить друга</Button>
-            </div>
-          </div></Div>
-          {db.products.length > 0 && (
-            <Group>
-              <Search value={search} onChange={e => setSearch(e.target.value)} placeholder="Поиск..." />
-              <Tabs>{['Все', 'Гайды', 'Чек-листы', 'Пресеты'].map(c => <TabsItem key={c} selected={category === c} onClick={() => setCategory(c)}>{c}</TabsItem>)}</Tabs>
-              <Div style={{ display: 'flex', gap: 8 }}><Input value={promoInput} onChange={e => setPromoInput(e.target.value)} placeholder="Промокод" /><Button size="m" style={goldBtn} onClick={applyPromo}>OK</Button></Div>
-            </Group>
+    <div className="app-shell">
+      <TopBar user={user} loading={profileLoading} onShare={handleShare} />
+
+      <main className="app-main">
+        {tab === 'store' && (
+          <>
+            <Hero
+              featured={featured}
+              productCount={products.length}
+              onBrowse={goToCatalog}
+              onPurchases={() => setTab('purchases')}
+              onOpenFeatured={(product) => setModal({ type: 'product', productId: product.id })}
+            />
+
+            <Storefront
+              products={products}
+              purchasedIds={purchasedIds}
+              source={source}
+              onOpen={(product) => setModal({ type: 'product', productId: product.id })}
+            />
+
+            <footer className="store-footer">
+              <span>© 2026 Цифровой магазин</span>
+              <span className="store-footer-dot" aria-hidden />
+              <button type="button" onClick={handleShare}>
+                Поделиться приложением
+              </button>
+            </footer>
+          </>
+        )}
+
+        {tab === 'purchases' && (
+          <PurchasesTab
+            purchases={purchases}
+            products={products}
+            onBrowse={() => setTab('store')}
+            onOpenMaterials={(materials, productId) => {
+              if (productId) {
+                setModal({ type: 'materials', productId });
+                return;
+              }
+
+              notify(`Материалы «${materials.title}» доступны в списке покупок`, 'info');
+            }}
+            onNotify={notify}
+          />
+        )}
+
+        {tab === 'help' && (
+          <HelpTab adminDemo={adminDemo} onToggleAdminDemo={handleToggleAdminDemo} onShare={handleShare} />
+        )}
+
+        {tab === 'admin' && isAdmin && (
+          <AdminPanel
+            products={products}
+            userId={user?.id ?? 0}
+            onRefresh={reloadProducts}
+            onNotify={notify}
+          />
+        )}
+      </main>
+
+      <TabbarNav active={tab} isAdmin={isAdmin} purchasesCount={purchases.length} onChange={setTab} />
+
+      {modal && (
+        <ModalRoot activeModal={modal.type} onClose={closeModal}>
+          {modal.type === 'product' ? (
+            <ModalCard id="product" size={560} onClose={closeModal}>
+              {activeProduct ? (
+                <ProductDetails
+                  product={activeProduct}
+                  purchased={purchasedIds.includes(activeProduct.id)}
+                  buying={buying}
+                  onBuy={handleBuy}
+                  onShare={handleShare}
+                  onOpenMaterials={openMaterialsFromProduct}
+                />
+              ) : null}
+            </ModalCard>
+          ) : (
+            <ModalCard id="materials" size={560} onClose={closeModal}>
+              {materialsData ? (
+                <MaterialsView
+                  materials={materialsData}
+                  onDownload={() => {
+                    downloadMaterials(materialsData);
+                    notify(
+                      materialsData.fileUrl
+                        ? 'Открываем файл с материалами…'
+                        : 'Файл с материалами скачивается…',
+                      'success',
+                    );
+                  }}
+                  onShare={handleShare}
+                />
+              ) : null}
+            </ModalCard>
           )}
-          <Group header={<Header>Витрина ({filtered.length})</Header>}>
-            {filtered.length === 0 ? (
-              <Div><div style={{ ...luxCard, padding: 32, textAlign: 'center' }}><Icon24CrownOutline width={36} height={36} style={{ color: '#D4AF37', margin: '0 auto' }} /><Title level="3" style={{ color: '#FFF', marginTop: 12 }}>Витрина пуста</Title><Text style={{ color: '#9CA3AF', marginTop: 6 }}>Добавьте первый товар во вкладке «Владелец»</Text></div></Div>
-            ) : (
-              <CardGrid size="l">{filtered.map(item => {
-                const itemReviews = db.reviews.filter(r => r.productId === item.id);
-                return (
-                  <Card key={item.id} style={luxCard}>
-                    {item.coverUrl && <img src={item.coverUrl} alt={item.title} style={{ width: '100%', height: 180, objectFit: 'cover', borderTopLeftRadius: 16, borderTopRightRadius: 16 }} />}
-                    <Div style={{ padding: 20 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ background: 'rgba(212,175,55,0.15)', color: '#F3E5AB', border: '1px solid rgba(212,175,55,0.4)', padding: '3px 10px', borderRadius: 20, fontSize: 11, fontWeight: 700 }}>{item.category.toUpperCase()}</span><Caption style={{ color: '#9CA3AF' }}>{item.format}</Caption></div>
-                      <Title level="2" style={{ marginTop: 12, color: '#FFF' }}>{item.title}</Title>
-                      {item.description && <Text style={{ marginTop: 8, color: '#B0B7C3' }}>{item.description}</Text>}
-                      {itemReviews.length > 0 && <div style={{ marginTop: 12, padding: 10, background: 'rgba(255,255,255,0.03)', borderRadius: 10 }}><Caption style={{ color: '#D4AF37', fontWeight: 700 }}>ОТЗЫВЫ ({itemReviews.length}):</Caption>{itemReviews.slice(0, 2).map(r => <Text key={r.id} style={{ fontSize: 12, color: '#D1D5DB', marginTop: 4 }}>★ <b>{r.userName}:</b> {r.text}</Text>)}</div>}
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 18, paddingTop: 14, borderTop: '1px solid rgba(255,255,255,0.08)' }}>
-                        <div><Caption style={{ color: '#9CA3AF' }}>СТОИМОСТЬ</Caption><Title level="2" style={{ color: '#F5E6AD' }}>{getFinalPrice(item.price).toLocaleString('ru-RU')} ₽</Title></div>
-                        <Button size="l" style={goldBtn} before={<Icon24LockOpenOutline />} onClick={() => handleBuy(item)}>Купить VK Pay</Button>
-                      </div>
-                    </Div>
-                  </Card>
-                );
-              })}</CardGrid>
-            )}
-          </Group><div style={{ height: 70 }} />
-        </Panel>
-        <Panel id="purchases" style={{ background: '#0B0D12' }}>
-          <PanelHeader>Личный сейф</PanelHeader>
-          <Group header={<Header>Ваши покупки ({myPurchases.length})</Header>}>
-            {myPurchases.length === 0 ? <Div><Text style={{ color: '#9CA3AF' }}>У вас пока нет покупок.</Text></Div> : myPurchases.map(p => (
-              <Div key={p.orderId}><div style={{ ...luxCard, padding: 14 }}>
-                <SimpleCell subtitle={`${p.date} • ${p.product.format}`} after={<Button size="m" style={goldBtn} before={<Icon24DownloadOutline />} onClick={() => p.product.fileUrl ? window.open(`/api/download?token=${p.token}&fileUrl=${encodeURIComponent(p.product.fileUrl)}`, '_blank') : setSnackbar('Файл не привязан')}>Скачать</Button>}><span style={{ color: '#FFF', fontWeight: 600 }}>{p.product.title}</span></SimpleCell>
-                <div style={{ marginTop: 10, display: 'flex', gap: 8 }}><Input value={reviewText[p.product.id] || ''} onChange={e => setReviewText({ ...reviewText, [p.product.id]: e.target.value })} placeholder="Написать отзыв..." /><Button size="s" mode="secondary" onClick={async () => { if (!reviewText[p.product.id]?.trim()) return; await syncDb('add_review', { id: Date.now().toString(), productId: p.product.id, userName: user.name, text: reviewText[p.product.id], date: new Date().toLocaleDateString('ru-RU') }); setReviewText({ ...reviewText, [p.product.id]: '' }); setSnackbar('Отзыв добавлен!'); }}>Отправить</Button></div>
-              </div></Div>
-            ))}
-          </Group>
-        </Panel>
-        <Panel id="admin" style={{ background: '#0B0D12' }}>
-          <PanelHeader>Кабинет владельца</PanelHeader>
-          {isAdmin ? (<>
-            <Div><div style={{ ...luxCard, padding: 16, display: 'flex', justifyContent: 'space-around', textAlign: 'center' }}><div><Caption style={{ color: '#9CA3AF' }}>ВЫРУЧКА</Caption><Title level="3" style={{ color: '#D4AF37' }}>{totalRevenue.toLocaleString('ru-RU')} ₽</Title></div><div><Caption style={{ color: '#9CA3AF' }}>ПРОДАЖИ</Caption><Title level="3" style={{ color: '#FFF' }}>{db.purchases.length}</Title></div><div><Caption style={{ color: '#9CA3AF' }}>ТОВАРОВ</Caption><Title level="3" style={{ color: '#FFF' }}>{db.products.length}</Title></div></div></Div>
-            <Group header={<Header>Добавить товар</Header>}>
-              <FormItem top="Название"><Input value={newTitle} onChange={e => setNewTitle(e.target.value)} /></FormItem>
-              <FormItem top="Категория"><Input value={newCat} onChange={e => setNewCat(e.target.value)} /></FormItem>
-              <FormItem top="Описание"><Textarea value={newDesc} onChange={e => setNewDesc(e.target.value)} /></FormItem>
-              <FormItem top="Ссылка на обложку"><Input value={newCover} onChange={e => setNewCover(e.target.value)} placeholder="https://..." /></FormItem>
-              <FormItem top="Формат"><Input value={newFormat} onChange={e => setNewFormat(e.target.value)} /></FormItem>
-              <FormItem top="Цена (₽)"><Input type="number" value={newPrice} onChange={e => setNewPrice(e.target.value)} /></FormItem>
-              <FormItem top="Ссылка на скачивание"><Input value={newUrl} onChange={e => setNewUrl(e.target.value)} placeholder="https://..." /></FormItem>
-              <Div><Button size="l" stretched style={goldBtn} onClick={async () => { if (!newTitle.trim()) return; await syncDb('add_product', { id: Date.now().toString(), title: newTitle, category: newCat, description: newDesc, coverUrl: newCover, format: newFormat, price: Number(newPrice) || 100, fileUrl: newUrl }); setNewTitle(''); setNewDesc(''); setNewCover(''); setNewUrl(''); setSnackbar('Товар опубликован!'); }}>Опубликовать</Button></Div>
-            </Group>
-            <Group header={<Header>Промокоды ({db.promos.length})</Header>}>
-              <Div style={{ display: 'flex', gap: 8 }}><Input value={promoCode} onChange={e => setPromoCode(e.target.value)} placeholder="Код (VIP20)" /><Input type="number" value={promoPercent} onChange={e => setPromoPercent(e.target.value)} style={{ width: 80 }} /><Button size="m" style={goldBtn} onClick={async () => { if (!promoCode.trim()) return; await syncDb('add_promo', { code: promoCode.trim().toUpperCase(), discountPercent: Number(promoPercent) || 10 }); setPromoCode(''); setSnackbar('Промокод создан!'); }}>Создать</Button></Div>
-              {db.promos.map(c => <SimpleCell key={c.code} subtitle={`Скидка ${c.discountPercent}%`} after={<Button mode="tertiary" before={<Icon24DeleteOutline />} onClick={() => syncDb('del_promo', { code: c.code })} />}><span style={{ color: '#D4AF37', fontWeight: 700 }}>{c.code}</span></SimpleCell>)}
-            </Group>
-            {db.products.length > 0 && <Group header={<Header>Управление товарами ({db.products.length})</Header>}>{db.products.map(item => <SimpleCell key={item.id} subtitle={`${item.price} ₽ • ${item.category}`} after={<Button mode="tertiary" before={<Icon24DeleteOutline />} onClick={() => syncDb('del_product', { id: item.id })} />}><span style={{ color: '#FFF' }}>{item.title}</span></SimpleCell>)}</Group>}
-          </>) : <Div><Text>Доступ только для владельца.</Text></Div>}<div style={{ height: 70 }} />
-        </Panel>
-        <Panel id="help" style={{ background: '#0B0D12' }}>
-          <PanelHeader>Правила и документы</PanelHeader>
-          <Group><Div><div style={{ ...luxCard, padding: 18 }}><Title level="3" style={{ color: '#D4AF37' }}>Пользовательское соглашение</Title><Text style={{ marginTop: 8, color: '#D1D5DB' }}>Оплата через VK Pay. Доступ открывается автоматически после оплаты во вкладке «Сейф».</Text><Title level="3" style={{ marginTop: 16, color: '#D4AF37' }}>Конфиденциальность</Title><Text style={{ marginTop: 8, color: '#D1D5DB' }}>Используется только ID ВКонтакте для привязки покупок.</Text><div style={{ marginTop: 16 }}><Button size="m" style={goldBtn} onClick={() => bridge.send('VKWebAppShare').catch(() => {})}>Поделиться приложением</Button></div></div></Div></Group>
-        </Panel>
-      </View>
-      <Tabbar style={{ background: '#11141D', borderTop: '1px solid rgba(212,175,55,0.25)' }}>
-        <TabbarItem selected={activeTab === 'store'} onClick={() => setActiveTab('store')} label="Витрина"><Icon28StorefrontOutline /></TabbarItem>
-        <TabbarItem selected={activeTab === 'purchases'} onClick={() => setActiveTab('purchases')} label="Сейф"><Icon28ShoppingCartOutline /></TabbarItem>
-        <TabbarItem selected={activeTab === 'admin'} onClick={() => setActiveTab('admin')} label="Владелец"><Icon28SettingsOutline /></TabbarItem>
-        <TabbarItem selected={activeTab === 'help'} onClick={() => setActiveTab('help')} label="Правила"><Icon28HelpCircleOutline /></TabbarItem>
-      </Tabbar>
-    </SplitCol></SplitLayout>
-    {snackbar && <Snackbar onClosed={() => setSnackbar(null)}>{snackbar}</Snackbar>}
-  </AppRoot>);
+        </ModalRoot>
+      )}
+
+      {notice && (
+        <Snackbar
+          key={notice.id}
+          onClosed={() => setNotice(null)}
+          duration={3400}
+          placement="bottom"
+          offsetY={96}
+          before={noticeIcon(notice.kind)}
+        >
+          {notice.text}
+        </Snackbar>
+      )}
+    </div>
+  );
 }

@@ -1,32 +1,82 @@
-# React + TypeScript + Vite
+# Цифровой магазин — VK Mini App
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Магазин цифровых товаров для ВКонтакте: гайды, чек-листы, промты и шаблоны.
+Приложение работает на VKUI + React, покупатели получают материалы сразу после
+покупки, а администратор управляет каталогом через встроенную панель.
 
-Currently, two official plugins are available:
+## Что умеет
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- Витрина с поиском, фильтрами по категориям и карточками товаров.
+- Покупка в один клик: материалы сохраняются локально и в Supabase.
+- Раздел «Мои покупки» с мгновенным открытием и скачиванием материалов.
+- Профиль пользователя ВКонтакте через VK Bridge, гостевой режим в браузере.
+- Тёмная и светлая темы — подстраиваются под настройки ВКонтакте.
+- Админ-панель: добавление и удаление товаров, загрузка файлов в бакет
+  `guides`, загрузка 6 стартовых товаров.
+- Работает без Supabase — на локальном демо-каталоге и localStorage.
 
-## React Compiler
+## Запуск
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
+cp .env.example .env   # Windows: copy .env.example .env
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Заполните `.env`:
+
+```env
+VITE_VK_APP_ID=54953155
+VITE_ADMIN_VK_ID=
+VITE_SUPABASE_URL=
+VITE_SUPABASE_ANON_KEY=
+```
+
+- `VITE_VK_APP_ID` — ID приложения ВКонтакте.
+- `VITE_ADMIN_VK_ID` — VK ID администратора, которому видна вкладка «Админ».
+- `VITE_SUPABASE_URL` и `VITE_SUPABASE_ANON_KEY` — ключи проекта Supabase.
+  Без них приложение работает в демо-режиме.
+
+## Supabase
+
+1. Создайте проект на [supabase.com](https://supabase.com).
+2. Откройте SQL Editor и выполните целиком `supabase_setup.sql`.
+   Скрипт создаёт таблицы `products` и `purchases`, бакет `guides` и политики RLS.
+3. Скопируйте Project URL и anon key в `.env`.
+4. Перезапустите приложение, зайдите в админ-панель и нажмите
+   «Загрузить 6 стартовых товаров в Supabase».
+
+## Доступ в админ-панель
+
+- Укажите свой VK ID в `VITE_ADMIN_VK_ID` — вкладка появится автоматически.
+- Демо-режим в браузере: откройте приложение с `?admin=1` или нажмите 5 раз
+  на версию приложения в разделе «Помощь».
+
+## Сборка и деплой
+
+```bash
+npm run build
+npm run preview
+```
+
+Готовый билд лежит в `dist/`. Для Vercel используется `vercel.json` с
+перенаправлением всех маршрутов на `index.html`. Не забудьте добавить
+переменные окружения в настройках проекта Vercel.
+
+## Структура
+
+```
+src/
+  App.tsx            — состояние приложения, вкладки, покупки, модальные окна
+  main.tsx           — VK Bridge init, тема, ConfigProvider
+  data/products.ts   — 6 стартовых товаров
+  lib/               — Supabase, VK Bridge, покупки, форматирование
+  components/        — витрина, карточки, покупки, помощь, админка
+supabase_setup.sql   — схема базы и политики доступа
+```
+
+## Безопасность
+
+Политики из `supabase_setup.sql` рассчитаны на быстрый запуск Mini App и
+разрешают запись anon-ключом. Для продакшена проверяйте подпись запуска
+(`sign`) в Supabase Edge Function и выдавайте anon-ключу только чтение.
