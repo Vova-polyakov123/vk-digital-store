@@ -129,13 +129,40 @@ export function readRefId(): number {
   return Number.isFinite(value) && value > 0 ? Math.round(value) : 0;
 }
 
-export function getAppLink(appId: number): string {
-  return appId > 0 ? `https://vk.com/app${appId}` : window.location.origin;
+function readAppIdFromLocation(): number {
+  const search = new URLSearchParams(window.location.search);
+  const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+  const raw = search.get('vk_app_id') || hash.get('vk_app_id') || import.meta.env.VITE_VK_APP_ID || '0';
+  const id = Number(raw);
+  return Number.isFinite(id) && id > 0 ? Math.round(id) : 0;
+}
+
+/** Определяет ID приложения: launch params -> env -> значение с сервера. */
+export function resolveAppId(serverAppId = 0): number {
+  return readAppIdFromLocation() || (Number(serverAppId) > 0 ? Math.round(Number(serverAppId)) : 0);
+}
+
+export function getAppLink(appId: number, hash = ''): string {
+  const resolved = resolveAppId(appId);
+  const normalizedHash = hash ? (hash.startsWith('#') ? hash : `#${hash}`) : '';
+  if (resolved > 0) return `https://vk.com/app${resolved}${normalizedHash}`;
+  // Fallback без домена github.io: если appId неизвестен, используем ссылку на VK Mini Apps.
+  return `https://vk.com/apps${normalizedHash}`;
 }
 
 export function getReferralLink(appId: number, userId: number): string {
-  const base = getAppLink(appId);
-  return userId > 0 ? `${base}#ref=${userId}` : base;
+  const ref = Number.isFinite(userId) && userId > 0 ? `ref=${Math.round(userId)}` : '';
+  return getAppLink(appId, ref);
+}
+
+export function getProductLink(appId: number, productId: string): string {
+  const safeId = encodeURIComponent(String(productId || '').trim());
+  return getAppLink(appId, safeId ? `product=${safeId}` : '');
+}
+
+export function isInsideVk(): boolean {
+  const search = window.location.search;
+  return search.includes('vk_app_id=') || search.includes('vk_user_id=') || search.includes('vk_platform=');
 }
 
 export function getViewerId(): number {
@@ -258,11 +285,28 @@ export async function copyText(text: string): Promise<void> {
   document.body.removeChild(area);
 }
 
-export async function shareLink(link: string): Promise<void> {
+export type ShareResult = 'shared' | 'shared_external' | 'copied';
+
+export async function shareLink(link: string): Promise<ShareResult> {
+  // Внутри ВКонтакте используем нативный шаринг.
+  if (isInsideVk()) {
+    try {
+      await withBridgeTimeout(bridge.send('VKWebAppShare', { link }), 3000);
+      return 'shared';
+    } catch {
+      // Если нативный шаринг недоступен, пробуем fallback ниже.
+    }
+  }
+
+  // Fallback для браузера: открыть окно шаринга ВК и скопировать ссылку.
   try {
-    await withBridgeTimeout(bridge.send('VKWebAppShare', { link }), 2000);
+    const shareUrl = `https://vk.com/share.php?url=${encodeURIComponent(link)}`;
+    window.open(shareUrl, '_blank', 'noopener,noreferrer');
+    await copyText(link);
+    return 'shared_external';
   } catch {
     await copyText(link);
+    return 'copied';
   }
 }
 

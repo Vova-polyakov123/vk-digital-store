@@ -19,6 +19,7 @@ import {
   getReferralLink,
   loadStore,
   postAction,
+  resolveAppId,
   setDemoUserId,
   shareLink,
   taptic,
@@ -359,19 +360,23 @@ export default function App() {
   );
 
   const handleInvite = useCallback(async () => {
-    const link = store ? getReferralLink(store.appId, store.viewer.id) : window.location.origin;
+    const appId = resolveAppId(store?.appId || 0);
+    const link = getReferralLink(appId, store?.viewer.id || 0);
     await copyText(link);
     notify('Реферальная ссылка скопирована. Отправьте её другу.', 'success');
   }, [notify, store]);
 
   const handleShare = useCallback(async () => {
-    const link = getAppLink(store?.appId || 0);
+    const appId = resolveAppId(store?.appId || 0);
+    const link = getAppLink(appId);
     const before = loadBonusPoints();
-    await shareLink(link);
+    const result = await shareLink(link);
     // Начисляем бонусные баллы за шаринг (локально, с синхронизацией в профиле через storage).
     const after = addBonusPoints(50);
     setBonusPoints(after);
-    if (after > before) {
+    if (result === 'shared_external' || result === 'copied') {
+      notify('Ссылка скопирована. Открылось окно «Поделиться ВКонтакте».', 'success');
+    } else if (after > before) {
       notify('Ссылка отправлена. +50 бонусных баллов начислено!', 'success');
     } else {
       notify('Ссылка на магазин готова к отправке.', 'success');
