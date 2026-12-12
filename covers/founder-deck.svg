@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#141821"/>
+      <stop offset="0.55" stop-color="#0B0D12"/>
+      <stop offset="1" stop-color="#07080B"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#F3E5AB"/>
+      <stop offset="0.5" stop-color="#D4AF37"/>
+      <stop offset="1" stop-color="#8C6410"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.78" cy="0.18" r="0.65">
+      <stop offset="0" stop-color="#D4AF37" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#D4AF37" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="60" height="60" patternUnits="userSpaceOnUse">
+      <path d="M 60 0 L 0 0 0 60" fill="none" stroke="#D4AF37" stroke-opacity="0.07" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="1200" height="800" fill="url(#bg)"/>
+  <rect width="1200" height="800" fill="url(#grid)"/>
+  <rect width="1200" height="800" fill="url(#glow)"/>
+  <rect x="42" y="42" width="1116" height="716" rx="20" fill="none" stroke="#D4AF37" stroke-opacity="0.28"/>
+  <rect x="58" y="58" width="1084" height="684" rx="12" fill="none" stroke="#D4AF37" stroke-opacity="0.1"/>
+  <g opacity="0.9">
+    <g transform="translate(748 180)">
+      <rect x="0" y="0" width="350" height="220" rx="14" fill="#11151D" stroke="#D4AF37" stroke-opacity="0.4"/>
+      <rect x="26" y="28" width="298" height="164" rx="8" fill="none" stroke="#D4AF37" stroke-opacity="0.16"/>
+      <rect x="50" y="52" width="120" height="12" rx="6" fill="#D4AF37" opacity="0.9"/>
+      <rect x="50" y="82" width="190" height="8" rx="4" fill="#6D7480" opacity="0.5"/>
+      <rect x="50" y="102" width="160" height="8" rx="4" fill="#6D7480" opacity="0.35"/>
+      <rect x="50" y="140" width="72" height="30" rx="6" fill="#D4AF37" opacity="0.22"/>
+      <rect x="132" y="140" width="72" height="30" rx="6" fill="#D4AF37" opacity="0.14"/>
+      <rect x="28" y="248" width="294" height="180" rx="14" fill="#0E1118" stroke="#D4AF37" stroke-opacity="0.22"/>
+      <path d="M52 380 L110 330 L160 350 L214 286 L292 306" fill="none" stroke="#F3E5AB" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="292" cy="306" r="9" fill="#F3E5AB"/>
+    </g>
+  </g>
+  <text x="92" y="128" fill="#D4AF37" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="700" letter-spacing="8">INVESTOR NARRATIVE</text>
+  <text x="92" y="258" fill="#FFFFFF" font-family="Georgia, 'Times New Roman', serif" font-size="76" font-weight="700">Founder Deck</text>
+  <text x="96" y="318" fill="#B8BEC9" font-family="Arial, Helvetica, sans-serif" font-size="24" letter-spacing="2">14 СЛАЙДОВ, КОТОРЫЕ ЗАКРЫВАЮТ РАУНД</text>
+  <line x1="92" y1="650" x2="360" y2="650" stroke="url(#gold)" stroke-width="3"/>
+  <text x="92" y="705" fill="#D4AF37" font-family="Arial, Helvetica, sans-serif" font-size="18" letter-spacing="6">AURUM · PRIVATE DIGITAL CLUB</text>
+  <text x="1060" y="705" fill="#6E7480" font-family="Arial, Helvetica, sans-serif" font-size="16" text-anchor="end" letter-spacing="3">EST. 2026</text>
+</svg>

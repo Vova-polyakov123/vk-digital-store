@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#141821"/>
+      <stop offset="0.55" stop-color="#0B0D12"/>
+      <stop offset="1" stop-color="#07080B"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#F3E5AB"/>
+      <stop offset="0.5" stop-color="#D4AF37"/>
+      <stop offset="1" stop-color="#8C6410"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.78" cy="0.18" r="0.65">
+      <stop offset="0" stop-color="#D4AF37" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#D4AF37" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="60" height="60" patternUnits="userSpaceOnUse">
+      <path d="M 60 0 L 0 0 0 60" fill="none" stroke="#D4AF37" stroke-opacity="0.07" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="1200" height="800" fill="url(#bg)"/>
+  <rect width="1200" height="800" fill="url(#grid)"/>
+  <rect width="1200" height="800" fill="url(#glow)"/>
+  <rect x="42" y="42" width="1116" height="716" rx="20" fill="none" stroke="#D4AF37" stroke-opacity="0.28"/>
+  <rect x="58" y="58" width="1084" height="684" rx="12" fill="none" stroke="#D4AF37" stroke-opacity="0.1"/>
+  <g opacity="0.9">
+    <g transform="translate(760 240)">
+      <rect x="0" y="210" width="70" height="180" rx="4" fill="#D4AF37" opacity="0.22"/>
+      <rect x="95" y="160" width="70" height="230" rx="4" fill="#D4AF37" opacity="0.36"/>
+      <rect x="190" y="105" width="70" height="285" rx="4" fill="#D4AF37" opacity="0.58"/>
+      <rect x="285" y="44" width="70" height="346" rx="4" fill="url(#gold)" opacity="0.95"/>
+      <path d="M20 190 L125 140 L220 90 L315 30" fill="none" stroke="#F3E5AB" stroke-width="5" stroke-linecap="round"/>
+      <circle cx="315" cy="30" r="11" fill="#F3E5AB"/>
+      <path d="M0 430 H380" stroke="#D4AF37" stroke-opacity="0.35"/>
+    </g>
+  </g>
+  <text x="92" y="128" fill="#D4AF37" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="700" letter-spacing="8">PRIVATE WEALTH SYSTEM</text>
+  <text x="92" y="258" fill="#FFFFFF" font-family="Georgia, 'Times New Roman', serif" font-size="76" font-weight="700">Capital Blueprint</text>
+  <text x="96" y="318" fill="#B8BEC9" font-family="Arial, Helvetica, sans-serif" font-size="24" letter-spacing="2">АРХИТЕКТУРА ЛИЧНОГО КАПИТАЛА</text>
+  <line x1="92" y1="650" x2="360" y2="650" stroke="url(#gold)" stroke-width="3"/>
+  <text x="92" y="705" fill="#D4AF37" font-family="Arial, Helvetica, sans-serif" font-size="18" letter-spacing="6">AURUM · PRIVATE DIGITAL CLUB</text>
+  <text x="1060" y="705" fill="#6E7480" font-family="Arial, Helvetica, sans-serif" font-size="16" text-anchor="end" letter-spacing="3">EST. 2026</text>
+</svg>
