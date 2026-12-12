@@ -10,9 +10,10 @@ interface Props {
   onShare: () => void;
   onCopy: () => void;
   onJoinGroup: () => void;
+  onOwnerAccess?: () => void;
 }
 
-export function HelpPanel({ support, viewer, mode, appId, groupId, onShare, onCopy, onJoinGroup }: Props) {
+export function HelpPanel({ support, viewer, mode, appId, groupId, onShare, onCopy, onJoinGroup, onOwnerAccess }: Props) {
   return (
     <div className="page">
       <div className="section-head">
@@ -54,6 +55,12 @@ export function HelpPanel({ support, viewer, mode, appId, groupId, onShare, onCo
         </div>
 
         <div className="glass help-card">
+          <h3>Правовая информация</h3>
+          <p className="muted">Цифровые товары предоставляются после оплаты/подтверждения заказа. Возврат возможен до получения файла согласно условиям продавца. Персональные данные (VK ID) используются только для идентификации покупки и выдачи доступа.</p>
+          <p className="muted" style={{ marginTop: 8 }}>Поддержка: {support.link ? <a href={support.link} target="_blank" rel="noreferrer">{support.link}</a> : 'через сообщения сообщества'}{support.email ? ` · ${support.email}` : ''}</p>
+        </div>
+
+        <div className="glass help-card">
           <h3>Статус системы</h3>
           <div className="status-list">
             <div className="status-row"><span>Режим оплат</span><strong className={mode === 'demo' ? 'status-warn' : 'status-ok'}>{mode === 'demo' ? 'Демо (без списаний)' : 'Боевой (VK Pay)'}</strong></div>
@@ -61,6 +68,11 @@ export function HelpPanel({ support, viewer, mode, appId, groupId, onShare, onCo
             <div className="status-row"><span>Ваш VK ID</span><strong>{viewer.id || 'гость'}</strong></div>
             <div className="status-row"><span>Доступ администратора</span><strong className={viewer.isAdmin ? 'status-ok' : 'muted'}>{viewer.isAdmin ? 'Да' : 'Нет'}</strong></div>
           </div>
+          {onOwnerAccess && !viewer.isAdmin && (
+            <div style={{ marginTop: 14 }}>
+              <button className="btn btn-secondary" type="button" onClick={onOwnerAccess}>Вход для владельца</button>
+            </div>
+          )}
         </div>
       </div>
     </div>

@@ -124,11 +124,22 @@ function getDemoUserId(req: VercelRequest): number {
   return Number.isFinite(fromQuery) && fromQuery > 0 ? fromQuery : 0;
 }
 
+function getAdminIds(): number[] {
+  // Поддерживаем несколько ID владельцев: ADMIN_VK_IDS="1,2,3" или ADMIN_VK_ID="1".
+  const raw = `${env('ADMIN_VK_IDS')} ${env('ADMIN_VK_ID')} ${env('VITE_ADMIN_IDS')}`;
+  const ids = raw
+    .split(/[^0-9]+/)
+    .map((v) => Number(v))
+    .filter((v) => Number.isFinite(v) && v > 0)
+    .map((v) => Math.round(v));
+  return Array.from(new Set(ids));
+}
+
 export function resolveViewer(req: VercelRequest): Viewer {
   const launch = getLaunchFromRequest(req);
   const params = parseLaunchString(launch);
   const secret = env('VK_APP_SECRET');
-  const adminId = envNumber('ADMIN_VK_ID');
+  const adminIds = getAdminIds();
   const demo = isDemoPay();
 
   if (secret) {
@@ -148,7 +159,7 @@ export function resolveViewer(req: VercelRequest): Viewer {
     }
     return {
       id,
-      isAdmin: adminId > 0 && id === adminId,
+      isAdmin: adminIds.includes(id),
       demo,
       verified: true,
     };
@@ -162,9 +173,10 @@ export function resolveViewer(req: VercelRequest): Viewer {
    * В бою доступ администратора определяется только через проверенную подпись VK.
    */
   const allowDemoAdmin = !process.env.VERCEL && process.env.NODE_ENV !== 'production';
+  const numericDemoId = Number.isFinite(demoId) ? Math.round(demoId) : 0;
   return {
-    id: Number.isFinite(demoId) ? demoId : 0,
-    isAdmin: allowDemoAdmin && adminId > 0 && demoId === adminId,
+    id: numericDemoId,
+    isAdmin: allowDemoAdmin && numericDemoId > 0 && adminIds.includes(numericDemoId),
     demo: true,
     verified: false,
   };

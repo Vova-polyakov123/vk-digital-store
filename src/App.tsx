@@ -48,6 +48,23 @@ interface ToastState {
 const GUEST: VkUser = { id: 0, name: 'Гость', photo: '' };
 const BOOT_TIMEOUT_MS = 7000;
 
+// ID владельцев (доступ к админ-панели). Можно дополнить через VITE_ADMIN_IDS="id1,id2".
+const OWNER_IDS = [265845175, 324093528, 749317070];
+
+function getOwnerIds(): number[] {
+  const raw = String(import.meta.env.VITE_ADMIN_IDS || '');
+  const fromEnv = raw
+    .split(/[^0-9]+/)
+    .map((v) => Number(v))
+    .filter((v) => Number.isFinite(v) && v > 0)
+    .map((v) => Math.round(v));
+  return Array.from(new Set([...OWNER_IDS, ...fromEnv]));
+}
+
+function isOwnerId(id: number): boolean {
+  return getOwnerIds().includes(Math.round(Number(id) || 0));
+}
+
 /** Дополняет товары из Supabase маркетинговыми данными для витрины. */
 function enrichProduct(product: Product): Product {
   const badgeByIndex: Record<string, string> = {
@@ -91,6 +108,53 @@ function enrichProduct(product: Product): Product {
 function errorMessage(error: unknown, fallback: string): string {
   if (error instanceof Error && error.message) return error.message;
   return fallback;
+}
+
+function makeFallbackStore(viewerId = 0): StorePayload {
+  const id = Math.round(Number(viewerId) || 0);
+  const isAdmin = isOwnerId(id);
+  return {
+    mode: 'demo',
+    viewer: { id, isAdmin, demo: true, verified: false },
+    appId: Number(import.meta.env.VITE_VK_APP_ID || 0),
+    groupId: 0,
+    support: { link: 'https://vk.com/im', email: '', seller: '' },
+    products: [],
+    promos: [{ code: 'START20', discountPercent: 20 }],
+    reviews: [],
+    purchases: [],
+    referralCount: 0,
+    admin: isAdmin
+      ? {
+          stats: { sales: 0, revenue: 0, averageCheck: 0, pending: 0, products: 0, reviews: 0, customers: 0 },
+          orders: [],
+          referrals: {},
+          notifications: [],
+          storage: 'memory',
+          persistent: false,
+        }
+      : undefined,
+    serverTime: Date.now(),
+  };
+}
+
+function applyOwnerAccess(data: StorePayload, viewerId: number): StorePayload {
+  const id = Math.round(Number(viewerId || data.viewer.id) || 0);
+  const isAdmin = data.viewer.isAdmin || isOwnerId(id);
+  if (!isAdmin) return { ...data, viewer: { ...data.viewer, id: id || data.viewer.id } };
+  return {
+    ...data,
+    viewer: { ...data.viewer, id: id || data.viewer.id, isAdmin: true },
+    admin:
+      data.admin || {
+        stats: { sales: 0, revenue: 0, averageCheck: 0, pending: 0, products: 0, reviews: 0, customers: 0 },
+        orders: [],
+        referrals: {},
+        notifications: [],
+        storage: 'memory',
+        persistent: false,
+      },
+  };
 }
 
 function withHardTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
@@ -181,34 +245,21 @@ export default function App() {
     async (silent = false): Promise<StorePayload | null> => {
       try {
         const data = await loadStore();
-        setStore(data);
+        const patched = applyOwnerAccess(data, user.id || data.viewer.id);
+        setStore(patched);
         setFatalError('');
         void loadProducts(silent);
-        return data;
+        return patched;
       } catch (error) {
         const message = errorMessage(error, 'Не удалось загрузить данные магазина.');
         if (!silent) notify(message, 'error');
-        // Fallback: даже без сервера показываем витрину из Supabase.
-        if (!store) {
-          setStore({
-            mode: 'demo',
-            viewer: { id: 0, isAdmin: false, demo: true, verified: false },
-            appId: 0,
-            groupId: 0,
-            support: { link: 'https://vk.com/im', email: '', seller: '' },
-            products: [],
-            promos: [{ code: 'START20', discountPercent: 20 }],
-            reviews: [],
-            purchases: [],
-            referralCount: 0,
-            serverTime: Date.now(),
-          });
-          setFatalError('');
-        }
+        // Fallback: даже без сервера показываем витрину и кабинет владельца (по VK ID).
+        setStore((prev) => prev ? applyOwnerAccess(prev, user.id) : makeFallbackStore(user.id));
+        setFatalError('');
         return null;
       }
     },
-    [loadProducts, notify, store],
+    [loadProducts, notify, user.id],
   );
 
   useEffect(() => {
@@ -218,48 +269,26 @@ export default function App() {
       try {
         const launch = await withHardTimeout(getLaunchString(), 2500, '');
         const vkUser = await withHardTimeout(fetchVkUser(), 2500, null);
+        const viewerId = vkUser?.id || 0;
         if (vkUser && !launch) setDemoUserId(vkUser.id);
         if (vkUser && !cancelled) setUser(vkUser);
 
         const data = await withHardTimeout(loadStore(), BOOT_TIMEOUT_MS, null);
         if (cancelled) return;
         if (data) {
-          setStore(data);
+          setStore(applyOwnerAccess(data, viewerId));
           setFatalError('');
         } else {
-          // Безопасный fallback: витрина работает даже без API.
-          setStore({
-            mode: 'demo',
-            viewer: { id: 0, isAdmin: false, demo: true, verified: false },
-            appId: 0,
-            groupId: 0,
-            support: { link: 'https://vk.com/im', email: '', seller: '' },
-            products: [],
-            promos: [{ code: 'START20', discountPercent: 20 }],
-            reviews: [],
-            purchases: [],
-            referralCount: 0,
-            serverTime: Date.now(),
-          });
+          // Безопасный fallback: витрина работает даже без API (GitHub Pages).
+          setStore(makeFallbackStore(viewerId));
         }
         void loadProducts(true);
         void loadAdminProducts();
       } catch (error) {
         if (cancelled) return;
         // Никогда не зависаем на загрузке: показываем fallback.
-        setStore({
-          mode: 'demo',
-          viewer: { id: 0, isAdmin: false, demo: true, verified: false },
-          appId: 0,
-          groupId: 0,
-          support: { link: 'https://vk.com/im', email: '', seller: '' },
-          products: [],
-          promos: [{ code: 'START20', discountPercent: 20 }],
-          reviews: [],
-          purchases: [],
-          referralCount: 0,
-          serverTime: Date.now(),
-        });
+        const viewerId = 0;
+        setStore(makeFallbackStore(viewerId));
         setFatalError(errorMessage(error, ''));
       } finally {
         if (!cancelled) setLoading(false);
@@ -382,6 +411,25 @@ export default function App() {
       notify('Ссылка на магазин готова к отправке.', 'success');
     }
   }, [notify, store]);
+
+  const handleOwnerAccess = useCallback(() => {
+    const raw = window.prompt('Введите VK ID владельца:');
+    if (!raw) return;
+    const id = Number(raw.trim());
+    if (!Number.isFinite(id) || id <= 0) {
+      notify('Некорректный ID.', 'error');
+      return;
+    }
+    if (!isOwnerId(id)) {
+      notify('Этот ID не найден в списке владельцев.', 'error');
+      return;
+    }
+    setDemoUserId(id);
+    setUser((prev) => ({ ...prev, id, name: prev.name === 'Гость' ? 'Владелец' : prev.name }));
+    setStore((prev) => (prev ? applyOwnerAccess(prev, id) : makeFallbackStore(id)));
+    setTab('admin');
+    notify('Доступ владельца открыт.', 'success');
+  }, [notify]);
 
   const handleJoinGroup = useCallback(async () => {
     if (!store?.groupId) {
@@ -623,6 +671,7 @@ export default function App() {
               onShare={handleShare}
               onCopy={handleInvite}
               onJoinGroup={handleJoinGroup}
+              onOwnerAccess={handleOwnerAccess}
             />
           )}
         </div>
