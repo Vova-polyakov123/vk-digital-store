@@ -1,8 +1,9 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { createClient } from 'redis';
+import tls from 'node:tls';
 import { HttpError } from './http';
 import { createInitialDb, DEFAULT_PROMOS } from './seed';
 import type { Category, Product, Purchase, Review, StoreDb, StorageMode } from './types';
@@ -22,23 +23,113 @@ const kvToken = String(
 const redisUrl = String(process.env.REDIS_URL || process.env.KV_URL || '').trim();
 const isVercel = Boolean(process.env.VERCEL);
 
-type RedisClient = ReturnType<typeof createClient>;
-let redisClient: RedisClient | null = null;
-let redisConnecting: Promise<RedisClient> | null = null;
+type RedisClient = {
+  get(key: string): Promise<string | null>;
+  set(key: string, value: string): Promise<unknown>;
+  eval(script: string, opts: { keys: string[]; arguments: string[] }): Promise<unknown>;
+};
+
+function encodeResp(parts: string[]): string {
+  let out = `*${parts.length}\r\n`;
+  for (const p of parts) {
+    const b = Buffer.byteLength(p, 'utf8');
+    out += `$${b}\r\n${p}\r\n`;
+  }
+  return out;
+}
+
+function parseResp(buf: Buffer, start = 0): { value: any; next: number } {
+  if (start >= buf.length) throw new Error('RESP incomplete');
+  const type = String.fromCharCode(buf[start]);
+  const end = buf.indexOf('\r\n', start);
+  if (end < 0) throw new Error('RESP incomplete');
+  const line = buf.toString('utf8', start + 1, end);
+  if (type === '+') return { value: line, next: end + 2 };
+  if (type === '-') throw new Error(line);
+  if (type === ':') return { value: Number(line), next: end + 2 };
+  if (type === '$') {
+    const len = Number(line);
+    if (len === -1) return { value: null, next: end + 2 };
+    const next = end + 2 + len + 2;
+    if (buf.length < next) throw new Error('RESP incomplete');
+    return { value: buf.toString('utf8', end + 2, end + 2 + len), next };
+  }
+  if (type === '*') {
+    const count = Number(line);
+    if (count === -1) return { value: null, next: end + 2 };
+    const arr: any[] = [];
+    let pos = end + 2;
+    for (let i = 0; i < count; i++) {
+      const item = parseResp(buf, pos);
+      arr.push(item.value);
+      pos = item.next;
+    }
+    return { value: arr, next: pos };
+  }
+  throw new Error('RESP unknown type');
+}
+
+async function sendRedisCommand(args: string[]): Promise<any> {
+  const u = new URL(redisUrl);
+  const host = u.hostname;
+  const port = Number(u.port || (u.protocol === 'rediss:' ? 6380 : 6379));
+  const username = decodeURIComponent(u.username || 'default');
+  const password = decodeURIComponent(u.password || '');
+  const db = Number((u.pathname || '/0').replace('/', '') || 0);
+  const useTls = u.protocol === 'rediss:';
+  const socket = useTls ? tls.connect({ host, port, servername: host }) : net.connect({ host, port });
+
+  return await new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let settled = false;
+    const done = (err?: any, value?: any) => {
+      if (settled) return;
+      settled = true;
+      try { socket.destroy(); } catch {}
+      if (err) reject(err); else resolve(value);
+    };
+    socket.setTimeout(10000);
+    socket.on('timeout', () => done(new Error('Redis timeout')));
+    socket.on('error', (err) => done(err));
+    socket.on('connect', () => {
+      const commands: string[] = [];
+      if (password) commands.push(encodeResp(['AUTH', username, password]));
+      if (db) commands.push(encodeResp(['SELECT', String(db)]));
+      commands.push(encodeResp(args));
+      socket.write(commands.join(''));
+    });
+    socket.on('data', (data) => {
+      chunks.push(Buffer.isBuffer(data) ? data : Buffer.from(data));
+      const buf = Buffer.concat(chunks);
+      try {
+        let pos = 0;
+        let last: any = undefined;
+        let replies = 0;
+        const expected = (password ? 1 : 0) + (db ? 1 : 0) + 1;
+        while (pos < buf.length) {
+          const parsed = parseResp(buf, pos);
+          last = parsed.value;
+          pos = parsed.next;
+          replies += 1;
+          if (replies >= expected) return done(undefined, last);
+        }
+      } catch (e: any) {
+        if (String(e?.message || '').includes('incomplete')) return;
+        return done(e);
+      }
+    });
+  });
+}
+
+const redisClient: RedisClient = {
+  get: async (key: string) => (await sendRedisCommand(['GET', key])) as string | null,
+  set: async (key: string, value: string) => sendRedisCommand(['SET', key, value]),
+  eval: async (script: string, opts: { keys: string[]; arguments: string[] }) =>
+    sendRedisCommand(['EVAL', script, String(opts.keys.length), ...opts.keys, ...opts.arguments]),
+};
 
 async function getRedisClient(): Promise<RedisClient> {
-  if (redisClient?.isOpen) return redisClient;
-  if (redisConnecting) return redisConnecting;
-  redisConnecting = (async () => {
-    const client = createClient({ url: redisUrl });
-    client.on('error', (err) => console.error('[store] redis error', err?.message || err));
-    await client.connect();
-    redisClient = client;
-    return client;
-  })().finally(() => {
-    redisConnecting = null;
-  });
-  return redisConnecting;
+  return redisClient;
 }
 
 let cache: StoreDb | null = null;
